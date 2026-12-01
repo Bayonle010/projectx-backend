@@ -52,8 +52,7 @@ public class User implements UserDetails {
             length = 20
     )
     @ColumnDefault("'PENDING'")
-    private PreferenceOnboardingStatus preferenceOnboardingStatus =
-            PreferenceOnboardingStatus.PENDING;
+    private PreferenceOnboardingStatus preferenceOnboardingStatus = PreferenceOnboardingStatus.PENDING;
 
 
     @Column(name = "phone_number", nullable = false)

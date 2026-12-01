@@ -18,6 +18,9 @@ public class UserResponseBuilder {
                 .isEmailVerified(user.isEmailVerified())
                 .userType(String.valueOf(user.getUserType()))
                 .phoneNumber(user.getPhoneNumber())
+                .preferenceOnboardingStatus(
+                        user.getPreferenceOnboardingStatus()
+                )
                 .build();
     }
 }
