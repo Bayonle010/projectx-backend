@@ -1,6 +1,7 @@
 package com.project_x.user.entity;
 
 import com.project_x.role.Role;
+import com.project_x.user.enums.PreferenceOnboardingStatus;
 import com.project_x.user.enums.UserType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -42,6 +43,17 @@ public class User implements UserDetails {
 
     @Column(name = "session_version", nullable = false)
     private long sessionVersion = 0L;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "preference_onboarding_status",
+            nullable = false,
+            length = 20
+    )
+    @ColumnDefault("'PENDING'")
+    private PreferenceOnboardingStatus preferenceOnboardingStatus =
+            PreferenceOnboardingStatus.PENDING;
 
 
     @Column(name = "phone_number", nullable = false)
