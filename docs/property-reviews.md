@@ -48,7 +48,9 @@ Create and update use the same JSON body:
 Every rating is required and must be an integer from `1` to `5`.
 `reviewText` is optional and limited to 3,000 characters. Any authenticated
 user may review a published property except its owner, and a user can have only
-one review record per property.
+one non-deleted review per property. After soft-deleting a review, the user may
+create a new review for the same property. A review hidden by moderation still
+blocks another submission.
 
 ## Authenticated comment endpoints
 
@@ -99,8 +101,9 @@ property owner.
 | `401` | A protected endpoint was called without valid authentication |
 | `403` | The user tried to review their property or modify another user's content |
 | `404` | The review, comment, or property is unavailable |
-| `409` | The user already has a review for that property |
+| `409` | The user already has a non-deleted review for that property |
 
 Deleting reviews and comments is a soft deletion. Deleted content is removed
 from public reads, but its database record and associated likes/comments remain
-preserved.
+preserved. A deleted review does not prevent its author from creating a new
+review for the same property.

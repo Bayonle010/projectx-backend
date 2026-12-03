@@ -55,9 +55,10 @@ public class PropertyReviewCommandServiceImpl
         eligibilityPolicy.validate(listing, reviewerId);
 
         boolean alreadyReviewed =
-                reviewRepository.existsByListing_IdAndReviewer_Id(
+                reviewRepository.existsByListing_IdAndReviewer_IdAndStatusNot(
                         listingId,
-                        reviewerId
+                        reviewerId,
+                        ReviewStatus.DELETED
                 );
 
         if (alreadyReviewed) {
