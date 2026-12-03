@@ -3,6 +3,7 @@ package com.project_x.interaction.dto;
 import com.project_x.interaction.enums.InteractionType;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record InteractionEventMessage(
@@ -10,6 +11,10 @@ public record InteractionEventMessage(
         UUID userId,
         UUID listingId,
         InteractionType interactionType,
-        Instant occurredAt
+        Instant occurredAt,
+        Map<String, Object> metadata
 ) {
+    public InteractionEventMessage {
+        metadata = metadata == null ? Map.of() : metadata;
+    }
 }

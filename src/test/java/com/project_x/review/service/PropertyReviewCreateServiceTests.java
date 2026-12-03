@@ -1,6 +1,7 @@
 package com.project_x.review.service;
 
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.interaction.enums.InteractionType;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.review.dto.request.SavePropertyReviewRequest;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,6 +40,8 @@ class PropertyReviewCreateServiceTests {
                 .build();
         AtomicReference<ReviewStatus> excludedStatus = new AtomicReference<>();
         AtomicReference<PropertyReview> savedReview = new AtomicReference<>();
+        AtomicReference<InteractionType> interactionType = new AtomicReference<>();
+        AtomicReference<Map<String, Object>> interactionMetadata = new AtomicReference<>();
 
         PropertyReviewRepository reviewRepository = repository(
                 PropertyReviewRepository.class,
@@ -85,7 +89,12 @@ class PropertyReviewCreateServiceTests {
                         eligibilityPolicy,
                         new ReviewMapper(),
                         likeRepository,
-                        commentRepository
+                        commentRepository,
+                        (userId, propertyId, type, metadata) -> {
+                            interactionType.set(type);
+                            interactionMetadata.set(metadata);
+                            return UUID.randomUUID();
+                        }
                 );
 
         service.create(
@@ -101,6 +110,11 @@ class PropertyReviewCreateServiceTests {
         assertThat(savedReview.get().getStatus()).isEqualTo(ReviewStatus.ACTIVE);
         assertThat(savedReview.get().getListing().getId()).isEqualTo(listingId);
         assertThat(savedReview.get().getReviewer().getId()).isEqualTo(reviewerId);
+        assertThat(interactionType.get())
+                .isEqualTo(InteractionType.REVIEW_RATING_CHANGED);
+        assertThat(interactionMetadata.get())
+                .containsEntry("currentOverallRating", 4)
+                .containsEntry("previousOverallRating", null);
     }
 
     @SuppressWarnings("unchecked")

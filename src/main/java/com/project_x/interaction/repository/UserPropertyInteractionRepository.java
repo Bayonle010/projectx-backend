@@ -20,6 +20,7 @@ public interface UserPropertyInteractionRepository
                 listing_id,
                 interaction_type,
                 occurred_at,
+                metadata,
                 recorded_at
             ) VALUES (
                 :eventId,
@@ -27,6 +28,7 @@ public interface UserPropertyInteractionRepository
                 :listingId,
                 :interactionType,
                 :occurredAt,
+                :metadata,
                 CURRENT_TIMESTAMP
             )
             ON CONFLICT (id) DO NOTHING
@@ -36,6 +38,7 @@ public interface UserPropertyInteractionRepository
             @Param("userId") UUID userId,
             @Param("listingId") UUID listingId,
             @Param("interactionType") String interactionType,
-            @Param("occurredAt") Instant occurredAt
+            @Param("occurredAt") Instant occurredAt,
+            @Param("metadata") String metadata
     );
 }

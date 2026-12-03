@@ -3,6 +3,8 @@ package com.project_x.review.service;
 import com.project_x.core.exception.AccessDeniedException;
 import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.review.dto.request.SavePropertyReviewRequest;
@@ -22,8 +24,10 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,10 +39,17 @@ class PropertyReviewUpdateServiceTests {
         UUID reviewId = UUID.randomUUID();
         UUID reviewerId = UUID.randomUUID();
         AtomicBoolean saved = new AtomicBoolean();
+        AtomicReference<InteractionType> interactionType = new AtomicReference<>();
+        AtomicReference<Map<String, Object>> interactionMetadata = new AtomicReference<>();
         PropertyReview review = review(reviewId, reviewerId);
         PropertyReviewCommandServiceImpl service = service(
                 Optional.of(review),
-                saved
+                saved,
+                (userId, propertyId, type, metadata) -> {
+                    interactionType.set(type);
+                    interactionMetadata.set(metadata);
+                    return UUID.randomUUID();
+                }
         );
 
         PropertyReviewResponse response = service.update(
@@ -57,6 +68,11 @@ class PropertyReviewUpdateServiceTests {
         assertThat(response.likeCount()).isEqualTo(7);
         assertThat(response.commentCount()).isEqualTo(3);
         assertThat(response.likedByCurrentUser()).isTrue();
+        assertThat(interactionType.get())
+                .isEqualTo(InteractionType.REVIEW_RATING_CHANGED);
+        assertThat(interactionMetadata.get())
+                .containsEntry("previousOverallRating", 3)
+                .containsEntry("currentOverallRating", 5);
     }
 
     @Test
@@ -99,6 +115,19 @@ class PropertyReviewUpdateServiceTests {
     private PropertyReviewCommandServiceImpl service(
             Optional<PropertyReview> review,
             AtomicBoolean saved
+    ) {
+        return service(
+                review,
+                saved,
+                (userId, propertyId, interactionType, metadata) ->
+                        UUID.randomUUID()
+        );
+    }
+
+    private PropertyReviewCommandServiceImpl service(
+            Optional<PropertyReview> review,
+            AtomicBoolean saved,
+            InteractionEventRecorder interactionEventRecorder
     ) {
         PropertyReviewRepository reviewRepository = repository(
                 PropertyReviewRepository.class,
@@ -144,7 +173,8 @@ class PropertyReviewUpdateServiceTests {
                 eligibilityPolicy,
                 new ReviewMapper(),
                 likeRepository,
-                commentRepository
+                commentRepository,
+                interactionEventRecorder
         );
     }
 

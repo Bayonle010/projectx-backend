@@ -3,6 +3,8 @@ package com.project_x.review.service;
 import com.project_x.core.exception.AccessDeniedException;
 import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.review.entity.PropertyReview;
@@ -20,8 +22,10 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,15 +37,27 @@ class PropertyReviewDeleteServiceTests {
         UUID reviewerId = UUID.randomUUID();
         PropertyReview review = review(reviewerId);
         AtomicBoolean saved = new AtomicBoolean();
+        AtomicReference<InteractionType> interactionType = new AtomicReference<>();
+        AtomicReference<Map<String, Object>> interactionMetadata = new AtomicReference<>();
         PropertyReviewCommandServiceImpl service = service(
                 Optional.of(review),
-                saved
+                saved,
+                (userId, propertyId, type, metadata) -> {
+                    interactionType.set(type);
+                    interactionMetadata.set(metadata);
+                    return UUID.randomUUID();
+                }
         );
 
         service.delete(review.getId(), auth(reviewerId));
 
         assertThat(saved).isTrue();
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.DELETED);
+        assertThat(interactionType.get())
+                .isEqualTo(InteractionType.REVIEW_RATING_CHANGED);
+        assertThat(interactionMetadata.get())
+                .containsEntry("previousOverallRating", 4)
+                .containsEntry("currentOverallRating", null);
     }
 
     @Test
@@ -82,6 +98,19 @@ class PropertyReviewDeleteServiceTests {
             Optional<PropertyReview> review,
             AtomicBoolean saved
     ) {
+        return service(
+                review,
+                saved,
+                (userId, propertyId, interactionType, metadata) ->
+                        UUID.randomUUID()
+        );
+    }
+
+    private PropertyReviewCommandServiceImpl service(
+            Optional<PropertyReview> review,
+            AtomicBoolean saved,
+            InteractionEventRecorder interactionEventRecorder
+    ) {
         PropertyReviewRepository reviewRepository = repository(
                 PropertyReviewRepository.class,
                 (proxy, method, arguments) -> switch (method.getName()) {
@@ -119,7 +148,8 @@ class PropertyReviewDeleteServiceTests {
                 eligibilityPolicy,
                 new ReviewMapper(),
                 likeRepository,
-                commentRepository
+                commentRepository,
+                interactionEventRecorder
         );
     }
 

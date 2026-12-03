@@ -11,6 +11,7 @@ import org.springframework.amqp.core.MessageProperties;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -104,7 +105,8 @@ class InteractionEventConsumerTests {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 InteractionType.VIEW_DETAILS,
-                Instant.now()
+                Instant.now(),
+                Map.of()
         );
     }
 

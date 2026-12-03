@@ -71,6 +71,9 @@ public class UserPropertyInteraction {
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String metadata;
+
     @CreationTimestamp
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
