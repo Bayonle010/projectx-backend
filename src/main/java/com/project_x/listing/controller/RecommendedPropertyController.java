@@ -1,0 +1,50 @@
+package com.project_x.listing.controller;
+
+import com.project_x.core.response.ApiResponse;
+import com.project_x.core.response.ResponseUtil;
+import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
+import com.project_x.listing.service.PublicPropertyService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/recommended-properties")
+@RequiredArgsConstructor
+public class RecommendedPropertyController {
+
+    private final PublicPropertyService publicPropertyService;
+
+    /**
+     * Authenticated clients use this route for property details so a durable
+     * VIEW_DETAILS interaction can be recorded. The collection route will be
+     * added by the personalized recommendation slice.
+     */
+    @GetMapping("/{propertyId}")
+    public ResponseEntity<ApiResponse> fetchPublishedProperty(
+            @PathVariable UUID propertyId,
+            @RequestAttribute("AUTH_IDENTITY")
+            AuthenticationIdentity authenticationIdentity
+    ) {
+        PublicPropertyDetailsResponse response =
+                publicPropertyService.fetchPublishedPropertyForUser(
+                        propertyId,
+                        authenticationIdentity
+                );
+
+        return ResponseEntity.ok(ResponseUtil.success(
+                0,
+                "Property fetched",
+                "Published property fetched successfully",
+                response,
+                null
+        ));
+    }
+}

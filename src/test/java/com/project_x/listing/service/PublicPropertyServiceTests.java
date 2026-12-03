@@ -5,6 +5,7 @@ import com.project_x.adress.entity.State;
 import com.project_x.adress.repository.LgaRepository;
 import com.project_x.adress.repository.StateRepository;
 import com.project_x.core.exception.BadRequestException;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.builder.PublicPropertyResponseBuilder;
 import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
 import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class PublicPropertyServiceTests {
 
@@ -388,7 +390,8 @@ class PublicPropertyServiceTests {
                 new PublicPropertyResponseBuilder(),
                 filterValidator,
                 locationRepository,
-                locationContextResolver
+                locationContextResolver,
+                mock(InteractionEventRecorder.class)
         );
     }
 

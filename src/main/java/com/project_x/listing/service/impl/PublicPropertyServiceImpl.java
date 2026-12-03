@@ -2,6 +2,9 @@ package com.project_x.listing.service.impl;
 
 import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.exception.ResourceNotFoundException;
+import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.builder.PublicPropertyResponseBuilder;
 import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
 import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
@@ -42,6 +45,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
     private final PublicPropertyFilterValidator filterValidator;
     private final PublicPropertyLocationRepository locationRepository;
     private final NearbyLocationContextResolver locationContextResolver;
+    private final InteractionEventRecorder interactionEventRecorder;
 
     @Override
     public Page<PublicPropertyResponse> fetchPublishedProperties(
@@ -143,10 +147,32 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
     public PublicPropertyDetailsResponse fetchPublishedProperty(
             UUID propertyId
     ) {
-        Listing listing = listingRepository.findByIdAndStatus(propertyId, ListingStatus.PUBLISHED)
-                .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
+        Listing listing = fetchPublishedListing(propertyId);
 
         return responseBuilder.toDetailsResponse(listing);
+    }
+
+    @Override
+    @Transactional
+    public PublicPropertyDetailsResponse fetchPublishedPropertyForUser(
+            UUID propertyId,
+            AuthenticationIdentity authenticationIdentity
+    ) {
+        Listing listing = fetchPublishedListing(propertyId);
+
+        interactionEventRecorder.record(
+                UUID.fromString(authenticationIdentity.getId()),
+                listing.getId(),
+                InteractionType.VIEW_DETAILS
+        );
+
+        return responseBuilder.toDetailsResponse(listing);
+    }
+
+    private Listing fetchPublishedListing(UUID propertyId) {
+        return listingRepository
+                .findByIdAndStatus(propertyId, ListingStatus.PUBLISHED)
+                .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
     }
 
     private Map<UUID, String> fetchCoverImageUrls(List<Listing> listings) {

@@ -22,6 +22,23 @@ spring:
       idle-timeout: 60000
       keepalive-time: 0
 
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${RABBITMQ_DEFAULT_USER}
+    password: ${RABBITMQ_DEFAULT_PASS}
+    virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 50
+        concurrency: 2
+        max-concurrency: 8
+
   jpa:
     open-in-view: false
     hibernate:
@@ -87,6 +104,14 @@ app:
   listing:
     friendly-id-prefix: ${LISTING_FRIENDLY_ID_PREFIX:PIL}
     nearby-radius-meters: ${LISTING_NEARBY_RADIUS_METERS:25000}
+
+  messaging:
+    publisher-confirm-timeout-ms: 5000
+
+  interaction:
+    outbox-batch-size: 100
+    outbox-publish-delay-ms: 1000
+    outbox-initial-delay-ms: 5000
 
   cors:
     allowed-origins: "*"

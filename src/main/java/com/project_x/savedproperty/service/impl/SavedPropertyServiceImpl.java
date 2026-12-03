@@ -9,6 +9,8 @@ import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.savedproperty.dto.SavedPropertyResponse;
 import com.project_x.savedproperty.entity.SavedProperty;
 import com.project_x.savedproperty.repository.SavedPropertyRepository;
@@ -39,6 +41,7 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
     private final ListingImageRepository listingImageRepository;
     private final PublicPropertyResponseBuilder responseBuilder;
     private final UserService userService;
+    private final InteractionEventRecorder interactionEventRecorder;
 
     @Override
     @Transactional
@@ -51,11 +54,11 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
         listingRepository.findByIdAndStatus(propertyId, ListingStatus.PUBLISHED
         ).orElseThrow(() -> new ResourceNotFoundException("Published property not found"));
 
-        savedPropertyRepository.insertIfAbsent(
-                UUID.randomUUID(),
-                user.getId(),
-                propertyId
-        );
+        int inserted = savedPropertyRepository.insertIfAbsent(UUID.randomUUID(), user.getId(), propertyId);
+
+        if (inserted == 1) {
+            interactionEventRecorder.record(user.getId(), propertyId, InteractionType.BOOKMARKED);
+        }
 
         SavedProperty savedProperty = savedPropertyRepository
                 .findByUser_IdAndListing_Id(user.getId(), propertyId)
@@ -77,7 +80,10 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
         savedPropertyRepository.findByUser_IdAndListing_Id(
                 user.getId(),
                 propertyId
-        ).ifPresent(savedPropertyRepository::delete);
+        ).ifPresent(savedProperty -> {
+            savedPropertyRepository.delete(savedProperty);
+            interactionEventRecorder.record(user.getId(), propertyId, InteractionType.BOOKMARK_REMOVED);
+        });
     }
 
     @Override
