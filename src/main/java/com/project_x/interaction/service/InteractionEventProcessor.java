@@ -14,10 +14,11 @@ public class InteractionEventProcessor {
 
     private final UserPropertyInteractionRepository interactionRepository;
     private final ObjectMapper objectMapper;
+    private final UserPropertyAffinityUpdater affinityUpdater;
 
     @Transactional
     public void process(InteractionEventMessage event) {
-        interactionRepository.insertIfAbsent(
+        int inserted = interactionRepository.insertIfAbsent(
                 event.eventId(),
                 event.userId(),
                 event.listingId(),
@@ -25,6 +26,10 @@ public class InteractionEventProcessor {
                 event.occurredAt(),
                 serializeMetadata(event)
         );
+
+        if (inserted == 1) {
+            affinityUpdater.update(event);
+        }
     }
 
     private String serializeMetadata(InteractionEventMessage event) {

@@ -106,6 +106,15 @@ public interface ListingRepository
     @EntityGraph(attributePaths = {
             "state",
             "lga",
+            "propertyType",
+            "amenities"
+    })
+    @Query("SELECT listing FROM Listing listing WHERE listing.id = :id")
+    Optional<Listing> findPreferenceSignalsById(@Param("id") UUID id);
+
+    @EntityGraph(attributePaths = {
+            "state",
+            "lga",
             "owner",
             "propertyType"
     })
