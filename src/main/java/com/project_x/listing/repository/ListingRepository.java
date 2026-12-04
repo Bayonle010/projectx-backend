@@ -1,6 +1,8 @@
 package com.project_x.listing.repository;
 
 import com.project_x.coverage.projection.StateCoverageCountProjection;
+import com.project_x.listing.dto.projection.ListingAmenityReferenceProjection;
+import com.project_x.listing.dto.projection.SimilarPropertyFeaturesProjection;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.ListingStatus;
 import org.springframework.data.domain.Page;
@@ -101,6 +103,68 @@ public interface ListingRepository
     Optional<Listing> findByIdAndStatus(
             UUID id,
             ListingStatus status
+    );
+
+    // Fetch only scalar fields needed to score the source property.
+    @Query("""
+            SELECT listing.id AS id,
+                   state.id AS stateId,
+                   lga.id AS lgaId,
+                   listing.neighbourhood AS neighbourhood,
+                   propertyType.id AS propertyTypeId,
+                   listing.bedroomCount AS bedroomCount,
+                   listing.rentAmount AS rentAmount,
+                   listing.rentPaymentFrequency AS rentPaymentFrequency,
+                   listing.latitude AS latitude,
+                   listing.longitude AS longitude,
+                   listing.createdAt AS createdAt
+            FROM Listing listing
+            LEFT JOIN listing.state state
+            LEFT JOIN listing.lga lga
+            LEFT JOIN listing.propertyType propertyType
+            WHERE listing.id = :id
+              AND listing.status = :status
+            """)
+    Optional<SimilarPropertyFeaturesProjection> findSimilaritySourceFeatures(
+            @Param("id") UUID id,
+            @Param("status") ListingStatus status
+    );
+
+    // Keep the bounded candidate pool lightweight until ranking is complete.
+    @Query("""
+            SELECT listing.id AS id,
+                   state.id AS stateId,
+                   lga.id AS lgaId,
+                   listing.neighbourhood AS neighbourhood,
+                   propertyType.id AS propertyTypeId,
+                   listing.bedroomCount AS bedroomCount,
+                   listing.rentAmount AS rentAmount,
+                   listing.rentPaymentFrequency AS rentPaymentFrequency,
+                   listing.latitude AS latitude,
+                   listing.longitude AS longitude,
+                   listing.createdAt AS createdAt
+            FROM Listing listing
+            LEFT JOIN listing.state state
+            LEFT JOIN listing.lga lga
+            LEFT JOIN listing.propertyType propertyType
+            WHERE listing.id IN :ids
+              AND listing.status = :status
+            """)
+    List<SimilarPropertyFeaturesProjection> findSimilarityCandidateFeatures(
+            @Param("ids") List<UUID> ids,
+            @Param("status") ListingStatus status
+    );
+
+    // Load collection IDs separately to avoid a row per amenity in the feature query.
+    @Query("""
+            SELECT listing.id AS listingId,
+                   amenity.id AS amenityId
+            FROM Listing listing
+            JOIN listing.amenities amenity
+            WHERE listing.id IN :ids
+            """)
+    List<ListingAmenityReferenceProjection> findAmenityReferences(
+            @Param("ids") List<UUID> ids
     );
 
     @EntityGraph(attributePaths = {
