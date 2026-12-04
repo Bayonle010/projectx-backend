@@ -1,6 +1,6 @@
 package com.project_x.savedproperty.dto;
 
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import lombok.Builder;
 
 import java.time.Instant;
@@ -10,6 +10,6 @@ import java.util.UUID;
 public record SavedPropertyResponse(
         UUID savedPropertyId,
         Instant savedAt,
-        PublicPropertyResponse property
+        AvailablePropertyResponse property
 ) {
 }

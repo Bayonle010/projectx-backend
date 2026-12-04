@@ -3,7 +3,7 @@ package com.project_x.listing.validation;
 import com.project_x.adress.repository.LgaRepository;
 import com.project_x.adress.repository.StateRepository;
 import com.project_x.core.exception.BadRequestException;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.repository.PropertyTypeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,7 +13,7 @@ import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
-public class PublicPropertyFilterValidator {
+public class PropertySearchFilterValidator {
 
     private static final long DEFAULT_PAGE = 1L;
     private static final long DEFAULT_PAGE_SIZE = 20L;
@@ -27,7 +27,7 @@ public class PublicPropertyFilterValidator {
     private final LgaRepository lgaRepository;
     private final PropertyTypeRepository propertyTypeRepository;
 
-    public void validateAndNormalize(PublicPropertyFilterRequest filter) {
+    public void validateAndNormalize(PropertySearchFilterRequest filter) {
         normalizePagination(filter);
         normalizeNeighbourhood(filter);
         validatePagination(filter);
@@ -38,7 +38,7 @@ public class PublicPropertyFilterValidator {
         validateRentRange(filter);
     }
 
-    private void normalizePagination(PublicPropertyFilterRequest filter) {
+    private void normalizePagination(PropertySearchFilterRequest filter) {
         if (filter.getPage() == null) {
             filter.setPage(DEFAULT_PAGE);
         }
@@ -48,7 +48,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void normalizeNeighbourhood(PublicPropertyFilterRequest filter) {
+    private void normalizeNeighbourhood(PropertySearchFilterRequest filter) {
         String neighbourhood = filter.getNeighbourhood();
 
         filter.setNeighbourhood(
@@ -58,7 +58,7 @@ public class PublicPropertyFilterValidator {
         );
     }
 
-    private void validatePagination(PublicPropertyFilterRequest filter) {
+    private void validatePagination(PropertySearchFilterRequest filter) {
         if (filter.getPage() < 1) {
             throw new BadRequestException("Page must be at least 1");
         }
@@ -70,7 +70,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void validateLocation(PublicPropertyFilterRequest filter) {
+    private void validateLocation(PropertySearchFilterRequest filter) {
         if (filter.getLgaId() != null && filter.getStateId() == null) {
             throw new BadRequestException("Select a state before selecting a local government area");
         }
@@ -93,7 +93,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void validateNearbyLocation(PublicPropertyFilterRequest filter) {
+    private void validateNearbyLocation(PropertySearchFilterRequest filter) {
         boolean hasLatitude = filter.getNearLatitude() != null;
         boolean hasLongitude = filter.getNearLongitude() != null;
 
@@ -125,7 +125,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void validatePropertyTypes(PublicPropertyFilterRequest filter) {
+    private void validatePropertyTypes(PropertySearchFilterRequest filter) {
         if (!hasValues(filter.getPropertyTypeIds())) {
             return;
         }
@@ -148,7 +148,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void validateCountSelections(PublicPropertyFilterRequest filter) {
+    private void validateCountSelections(PropertySearchFilterRequest filter) {
         validateCounts(
                 "Bedroom",
                 filter.getBedroomCounts(),
@@ -184,7 +184,7 @@ public class PublicPropertyFilterValidator {
         }
     }
 
-    private void validateRentRange(PublicPropertyFilterRequest filter) {
+    private void validateRentRange(PropertySearchFilterRequest filter) {
         if (isNegative(filter.getMinRent()) || isNegative(filter.getMaxRent())) {
             throw new BadRequestException("Rent values cannot be negative");
         }

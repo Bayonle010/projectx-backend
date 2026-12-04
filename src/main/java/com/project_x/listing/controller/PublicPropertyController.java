@@ -3,9 +3,9 @@ package com.project_x.listing.controller;
 import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.response.ApiResponse;
 import com.project_x.core.response.ResponseUtil;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.service.PublicPropertyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -27,9 +27,9 @@ public class PublicPropertyController {
 
     @GetMapping
     public ResponseEntity<ApiResponse> fetchPublishedProperties(
-            @ModelAttribute PublicPropertyFilterRequest filter
+            @ModelAttribute PropertySearchFilterRequest filter
     ) {
-        Page<PublicPropertyResponse> response =
+        Page<AvailablePropertyResponse> response =
                 publicPropertyService.fetchPublishedProperties(filter);
 
         return ResponseEntity.ok(ResponseUtil.success(
@@ -46,7 +46,7 @@ public class PublicPropertyController {
     public ResponseEntity<ApiResponse> fetchPublishedProperty(
             @PathVariable UUID propertyId
     ) {
-        PublicPropertyDetailsResponse response =
+        AvailablePropertyDetailsResponse response =
                 publicPropertyService.fetchPublishedProperty(propertyId);
 
         return ResponseEntity.ok(ResponseUtil.success(

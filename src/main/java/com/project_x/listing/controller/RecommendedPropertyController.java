@@ -4,9 +4,9 @@ import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.response.ApiResponse;
 import com.project_x.core.response.ResponseUtil;
 import com.project_x.core.security.model.AuthenticationIdentity;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.service.PersonalizedPropertyService;
 import com.project_x.listing.service.PublicPropertyService;
 import lombok.RequiredArgsConstructor;
@@ -31,11 +31,11 @@ public class RecommendedPropertyController {
 
     @GetMapping
     public ResponseEntity<ApiResponse> fetchRecommendedProperties(
-            @ModelAttribute PublicPropertyFilterRequest filter,
+            @ModelAttribute PropertySearchFilterRequest filter,
             @RequestAttribute("AUTH_IDENTITY")
             AuthenticationIdentity authenticationIdentity
     ) {
-        Page<PublicPropertyResponse> response = personalizedPropertyService
+        Page<AvailablePropertyResponse> response = personalizedPropertyService
                 .fetchRecommendedProperties(filter, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
@@ -58,7 +58,7 @@ public class RecommendedPropertyController {
             @RequestAttribute("AUTH_IDENTITY")
             AuthenticationIdentity authenticationIdentity
     ) {
-        PublicPropertyDetailsResponse response =
+        AvailablePropertyDetailsResponse response =
                 publicPropertyService.fetchPublishedPropertyForUser(
                         propertyId,
                         authenticationIdentity

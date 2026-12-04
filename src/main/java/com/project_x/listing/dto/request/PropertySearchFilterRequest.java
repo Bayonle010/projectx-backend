@@ -12,7 +12,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class PublicPropertyFilterRequest {
+public class PropertySearchFilterRequest {
 
     private UUID stateId;
 

@@ -1,6 +1,6 @@
 package com.project_x.listing.repository.impl;
 
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Component;
 
@@ -11,14 +11,14 @@ import java.util.Locale;
 import java.util.Set;
 
 @Component
-public class PublicPropertySqlFilterBuilder {
+public class PropertySearchSqlFilterBuilder {
 
     private static final int BEDROOM_PLUS_THRESHOLD = 5;
     private static final int BATHROOM_PLUS_THRESHOLD = 5;
     private static final int TOILET_PLUS_THRESHOLD = 4;
 
     public List<String> build(
-            PublicPropertyFilterRequest filter,
+            PropertySearchFilterRequest filter,
             MapSqlParameterSource parameters,
             String listingAlias
     ) {

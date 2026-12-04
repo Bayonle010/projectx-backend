@@ -2,10 +2,10 @@ package com.project_x.listing.repository.impl;
 
 import com.project_x.interaction.config.InteractionLearningPolicy;
 import com.project_x.listing.config.PersonalizedRankingPolicy;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.enums.LocationMatchLevel;
 import com.project_x.listing.repository.PersonalizedPropertyRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -23,12 +23,12 @@ public class PersonalizedPropertyRepositoryImpl
         implements PersonalizedPropertyRepository {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-    private final PublicPropertySqlFilterBuilder filterBuilder;
+    private final PropertySearchSqlFilterBuilder filterBuilder;
     private final long nearbyRadiusMeters;
 
     public PersonalizedPropertyRepositoryImpl(
             NamedParameterJdbcTemplate jdbcTemplate,
-            PublicPropertySqlFilterBuilder filterBuilder,
+            PropertySearchSqlFilterBuilder filterBuilder,
             @Value("${app.listing.nearby-radius-meters:25000}")
             long nearbyRadiusMeters
     ) {
@@ -38,9 +38,9 @@ public class PersonalizedPropertyRepositoryImpl
     }
 
     @Override
-    public Page<PublicPropertySearchHit> search(
+    public Page<PropertySearchHit> search(
             UUID userId,
-            PublicPropertyFilterRequest filter,
+            PropertySearchFilterRequest filter,
             Pageable pageable
     ) {
         MapSqlParameterSource parameters = parameters(
@@ -90,7 +90,7 @@ public class PersonalizedPropertyRepositoryImpl
                 whereClause
         );
 
-        List<PublicPropertySearchHit> hits = jdbcTemplate.query(
+        List<PropertySearchHit> hits = jdbcTemplate.query(
                 searchSql,
                 parameters,
                 (resultSet, rowNumber) -> {
@@ -98,7 +98,7 @@ public class PersonalizedPropertyRepositoryImpl
                     double distance = resultSet.getDouble("distance_meters");
                     boolean distanceWasNull = resultSet.wasNull();
 
-                    return new PublicPropertySearchHit(
+                    return new PropertySearchHit(
                             resultSet.getObject("id", UUID.class),
                             distanceWasNull ? null : Math.round(distance),
                             toMatchLevel(locationRank)
@@ -121,7 +121,7 @@ public class PersonalizedPropertyRepositoryImpl
 
     private MapSqlParameterSource parameters(
             UUID userId,
-            PublicPropertyFilterRequest filter,
+            PropertySearchFilterRequest filter,
             Pageable pageable
     ) {
         boolean hasCoordinates = filter.getNearLatitude() != null;

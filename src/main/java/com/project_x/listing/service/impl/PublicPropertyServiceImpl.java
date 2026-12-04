@@ -5,21 +5,21 @@ import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.interaction.enums.InteractionType;
 import com.project_x.interaction.service.InteractionEventRecorder;
-import com.project_x.listing.builder.PublicPropertyResponseBuilder;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.PublicPropertyLocationRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.PublicPropertyService;
 import com.project_x.listing.service.NearbyLocationContextResolver;
 import com.project_x.listing.specification.PublicPropertySpecification;
-import com.project_x.listing.validation.PublicPropertyFilterValidator;
+import com.project_x.listing.validation.PropertySearchFilterValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -41,15 +41,15 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
 
     private final ListingRepository listingRepository;
     private final ListingImageRepository listingImageRepository;
-    private final PublicPropertyResponseBuilder responseBuilder;
-    private final PublicPropertyFilterValidator filterValidator;
+    private final AvailablePropertyResponseBuilder responseBuilder;
+    private final PropertySearchFilterValidator filterValidator;
     private final PublicPropertyLocationRepository locationRepository;
     private final NearbyLocationContextResolver locationContextResolver;
     private final InteractionEventRecorder interactionEventRecorder;
 
     @Override
-    public Page<PublicPropertyResponse> fetchPublishedProperties(
-            PublicPropertyFilterRequest filter
+    public Page<AvailablePropertyResponse> fetchPublishedProperties(
+            PropertySearchFilterRequest filter
     ) {
         filterValidator.validateAndNormalize(filter);
         resolveMissingLocationContext(filter);
@@ -74,14 +74,14 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
         return listings.map(listing -> responseBuilder.toResponse(listing, coverImageUrls.get(listing.getId())));
     }
 
-    private Page<PublicPropertyResponse> fetchByLocation(
-            PublicPropertyFilterRequest filter,
+    private Page<AvailablePropertyResponse> fetchByLocation(
+            PropertySearchFilterRequest filter,
             Pageable pageable
     ) {
-        Page<PublicPropertySearchHit> hitPage = locationRepository.search(filter, pageable);
+        Page<PropertySearchHit> hitPage = locationRepository.search(filter, pageable);
 
         List<UUID> listingIds = hitPage.getContent().stream()
-                .map(PublicPropertySearchHit::listingId)
+                .map(PropertySearchHit::listingId)
                 .toList();
 
         Map<UUID, Listing> listingsById = listingIds.isEmpty()
@@ -96,7 +96,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
 
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(orderedListings);
 
-        List<PublicPropertyResponse> responses = hitPage.getContent().stream()
+        List<AvailablePropertyResponse> responses = hitPage.getContent().stream()
                 .map(hit -> {
                     Listing listing = listingsById.get(hit.listingId());
                     if (listing == null) {
@@ -115,14 +115,14 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
         return new PageImpl<>(responses, pageable, hitPage.getTotalElements());
     }
 
-    private boolean hasLocationContext(PublicPropertyFilterRequest filter) {
+    private boolean hasLocationContext(PropertySearchFilterRequest filter) {
         return filter.getNearLatitude() != null
                 || filter.getNearStateId() != null
                 || filter.getNearLgaId() != null;
     }
 
     private void resolveMissingLocationContext(
-            PublicPropertyFilterRequest filter
+            PropertySearchFilterRequest filter
     ) {
         if (filter.getNearLatitude() == null || (filter.getNearStateId() != null && filter.getNearLgaId() != null)) {
             return;
@@ -144,7 +144,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
 
     @Override
     @Transactional(readOnly = true)
-    public PublicPropertyDetailsResponse fetchPublishedProperty(
+    public AvailablePropertyDetailsResponse fetchPublishedProperty(
             UUID propertyId
     ) {
         Listing listing = fetchPublishedListing(propertyId);
@@ -154,7 +154,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
 
     @Override
     @Transactional
-    public PublicPropertyDetailsResponse fetchPublishedPropertyForUser(
+    public AvailablePropertyDetailsResponse fetchPublishedPropertyForUser(
             UUID propertyId,
             AuthenticationIdentity authenticationIdentity
     ) {

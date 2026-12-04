@@ -2,18 +2,18 @@ package com.project_x.listing.service.impl;
 
 import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.security.model.AuthenticationIdentity;
-import com.project_x.listing.builder.PublicPropertyResponseBuilder;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.PersonalizedPropertyRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.NearbyLocationContextResolver;
 import com.project_x.listing.service.PersonalizedPropertyService;
-import com.project_x.listing.validation.PublicPropertyFilterValidator;
+import com.project_x.listing.validation.PropertySearchFilterValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -36,25 +36,25 @@ public class PersonalizedPropertyServiceImpl
     private final PersonalizedPropertyRepository personalizedRepository;
     private final ListingRepository listingRepository;
     private final ListingImageRepository listingImageRepository;
-    private final PublicPropertyResponseBuilder responseBuilder;
-    private final PublicPropertyFilterValidator filterValidator;
+    private final AvailablePropertyResponseBuilder responseBuilder;
+    private final PropertySearchFilterValidator filterValidator;
     private final NearbyLocationContextResolver locationContextResolver;
 
     @Override
-    public Page<PublicPropertyResponse> fetchRecommendedProperties(PublicPropertyFilterRequest filter, AuthenticationIdentity authenticationIdentity) {
+    public Page<AvailablePropertyResponse> fetchRecommendedProperties(PropertySearchFilterRequest filter, AuthenticationIdentity authenticationIdentity) {
         filterValidator.validateAndNormalize(filter);
         resolveMissingLocationContext(filter);
 
         Pageable pageable = PaginationAdapters.createPageRequestWithRecentFirstsSortOrder(filter.getPage(), filter.getPageSize());
         UUID userId = UUID.fromString(authenticationIdentity.getId());
 
-        Page<PublicPropertySearchHit> hitPage = personalizedRepository.search(userId, filter, pageable);
+        Page<PropertySearchHit> hitPage = personalizedRepository.search(userId, filter, pageable);
 
         return buildResponsePage(hitPage, pageable);
     }
 
-    private Page<PublicPropertyResponse> buildResponsePage(Page<PublicPropertySearchHit> hitPage, Pageable pageable) {
-        List<UUID> listingIds = hitPage.getContent().stream().map(PublicPropertySearchHit::listingId).toList();
+    private Page<AvailablePropertyResponse> buildResponsePage(Page<PropertySearchHit> hitPage, Pageable pageable) {
+        List<UUID> listingIds = hitPage.getContent().stream().map(PropertySearchHit::listingId).toList();
 
         Map<UUID, Listing> listingsById = listingIds.isEmpty()
                 ? Map.of()
@@ -67,7 +67,7 @@ public class PersonalizedPropertyServiceImpl
                 .toList();
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(orderedListings);
 
-        List<PublicPropertyResponse> responses = hitPage.getContent().stream()
+        List<AvailablePropertyResponse> responses = hitPage.getContent().stream()
                 .map(hit -> {
                     Listing listing = listingsById.get(hit.listingId());
                     if (listing == null) {
@@ -87,7 +87,7 @@ public class PersonalizedPropertyServiceImpl
     }
 
     private void resolveMissingLocationContext(
-            PublicPropertyFilterRequest filter
+            PropertySearchFilterRequest filter
     ) {
         if (filter.getNearLatitude() == null
                 || (filter.getNearStateId() != null

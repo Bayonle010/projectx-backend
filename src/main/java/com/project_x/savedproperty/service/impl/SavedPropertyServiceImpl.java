@@ -3,7 +3,7 @@ package com.project_x.savedproperty.service.impl;
 import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.security.model.AuthenticationIdentity;
-import com.project_x.listing.builder.PublicPropertyResponseBuilder;
+import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.enums.ListingStatus;
@@ -39,7 +39,7 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
     private final SavedPropertyRepository savedPropertyRepository;
     private final ListingRepository listingRepository;
     private final ListingImageRepository listingImageRepository;
-    private final PublicPropertyResponseBuilder responseBuilder;
+    private final AvailablePropertyResponseBuilder responseBuilder;
     private final UserService userService;
     private final InteractionEventRecorder interactionEventRecorder;
 

@@ -1,9 +1,9 @@
 package com.project_x.listing.repository.impl;
 
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.enums.LocationMatchLevel;
 import com.project_x.listing.repository.PublicPropertyLocationRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -21,12 +21,12 @@ public class PublicPropertyLocationRepositoryImpl
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final long nearbyRadiusMeters;
-    private final PublicPropertySqlFilterBuilder filterBuilder;
+    private final PropertySearchSqlFilterBuilder filterBuilder;
 
     public PublicPropertyLocationRepositoryImpl(
             NamedParameterJdbcTemplate jdbcTemplate,
             @Value("${app.listing.nearby-radius-meters:25000}") long nearbyRadiusMeters,
-            PublicPropertySqlFilterBuilder filterBuilder
+            PropertySearchSqlFilterBuilder filterBuilder
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.nearbyRadiusMeters = nearbyRadiusMeters;
@@ -34,8 +34,8 @@ public class PublicPropertyLocationRepositoryImpl
     }
 
     @Override
-    public Page<PublicPropertySearchHit> search(
-            PublicPropertyFilterRequest filter,
+    public Page<PropertySearchHit> search(
+            PropertySearchFilterRequest filter,
             Pageable pageable
     ) {
         MapSqlParameterSource parameters = new MapSqlParameterSource();
@@ -91,7 +91,7 @@ public class PublicPropertyLocationRepositoryImpl
                 + " ORDER BY location_rank ASC, distance_meters ASC NULLS LAST, "
                 + "l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset";
 
-        List<PublicPropertySearchHit> hits = jdbcTemplate.query(
+        List<PropertySearchHit> hits = jdbcTemplate.query(
                 searchSql,
                 parameters,
                 (resultSet, rowNumber) -> {
@@ -101,7 +101,7 @@ public class PublicPropertyLocationRepositoryImpl
                             ? null
                             : Math.round(rawDistance);
 
-                    return new PublicPropertySearchHit(
+                    return new PropertySearchHit(
                             resultSet.getObject("id", java.util.UUID.class),
                             roundedDistance,
                             toMatchLevel(rank)

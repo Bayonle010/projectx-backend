@@ -1,17 +1,17 @@
 package com.project_x.listing.service;
 
 import com.project_x.core.security.model.AuthenticationIdentity;
-import com.project_x.listing.builder.PublicPropertyResponseBuilder;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.LocationMatchLevel;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.PersonalizedPropertyRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.impl.PersonalizedPropertyServiceImpl;
-import com.project_x.listing.validation.PublicPropertyFilterValidator;
+import com.project_x.listing.validation.PropertySearchFilterValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -35,7 +35,7 @@ class PersonalizedPropertyServiceTests {
     private PersonalizedPropertyRepository personalizedRepository;
     private ListingRepository listingRepository;
     private ListingImageRepository imageRepository;
-    private PublicPropertyFilterValidator filterValidator;
+    private PropertySearchFilterValidator filterValidator;
     private NearbyLocationContextResolver locationContextResolver;
     private PersonalizedPropertyServiceImpl service;
 
@@ -44,13 +44,13 @@ class PersonalizedPropertyServiceTests {
         personalizedRepository = mock(PersonalizedPropertyRepository.class);
         listingRepository = mock(ListingRepository.class);
         imageRepository = mock(ListingImageRepository.class);
-        filterValidator = mock(PublicPropertyFilterValidator.class);
+        filterValidator = mock(PropertySearchFilterValidator.class);
         locationContextResolver = mock(NearbyLocationContextResolver.class);
         service = new PersonalizedPropertyServiceImpl(
                 personalizedRepository,
                 listingRepository,
                 imageRepository,
-                new PublicPropertyResponseBuilder(),
+                new AvailablePropertyResponseBuilder(),
                 filterValidator,
                 locationContextResolver
         );
@@ -61,7 +61,7 @@ class PersonalizedPropertyServiceTests {
         UUID userId = UUID.randomUUID();
         UUID firstListingId = UUID.randomUUID();
         UUID secondListingId = UUID.randomUUID();
-        PublicPropertyFilterRequest filter = new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter = new PropertySearchFilterRequest();
         AuthenticationIdentity identity = AuthenticationIdentity.builder()
                 .id(userId.toString())
                 .build();
@@ -73,12 +73,12 @@ class PersonalizedPropertyServiceTests {
         )).thenAnswer(invocation -> {
             Pageable pageable = invocation.getArgument(2);
             return new PageImpl<>(List.of(
-                    new PublicPropertySearchHit(
+                    new PropertySearchHit(
                             firstListingId,
                             450L,
                             LocationMatchLevel.NEARBY
                     ),
-                    new PublicPropertySearchHit(
+                    new PropertySearchHit(
                             secondListingId,
                             null,
                             LocationMatchLevel.STATE
@@ -92,11 +92,11 @@ class PersonalizedPropertyServiceTests {
         when(imageRepository.findByListing_IdInAndPosition(any(), anyInt()))
                 .thenReturn(List.of());
 
-        Page<PublicPropertyResponse> result =
+        Page<AvailablePropertyResponse> result =
                 service.fetchRecommendedProperties(filter, identity);
 
         assertThat(result.getContent())
-                .extracting(PublicPropertyResponse::id)
+                .extracting(AvailablePropertyResponse::id)
                 .containsExactly(firstListingId, secondListingId);
         assertThat(result.getContent().getFirst().distanceMeters())
                 .isEqualTo(450L);

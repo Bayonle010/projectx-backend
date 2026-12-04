@@ -1,6 +1,6 @@
 package com.project_x.listing.specification;
 
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.ListingStatus;
 import jakarta.persistence.criteria.Expression;
@@ -24,7 +24,7 @@ public final class PublicPropertySpecification {
     private PublicPropertySpecification() {
     }
 
-    public static Specification<Listing> matching(PublicPropertyFilterRequest filter) {
+    public static Specification<Listing> matching(PropertySearchFilterRequest filter) {
         return (root, query, criteriaBuilder) -> {
             if (
                     query != null
