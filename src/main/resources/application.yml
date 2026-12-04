@@ -43,7 +43,7 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
 
   mail:
     host: ${MAIL_HOST}
@@ -55,7 +55,11 @@ spring:
       mail:
         smtp:
           from: ${MAIL_FROM}
-          display-name: {MAIL_DISPLAY_NAME}
+          display-name: ${MAIL_DISPLAY_NAME:PROJECTX}
+
+  devtools:
+    restart:
+      enabled: false
 
 
   docker:
@@ -66,7 +70,7 @@ spring:
     multipart:
       enabled: true
       max-file-size: 10MB
-      max-request-size: 12MB
+      max-request-size: 20MB
 
 
   security:
@@ -114,8 +118,8 @@ app:
     outbox-initial-delay-ms: 5000
 
   cors:
-    allowed-origins: "*"
-    allow-credentials: false
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
 
 
 
