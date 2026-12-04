@@ -12,30 +12,25 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import java.sql.Types;
 
 @Repository
 public class PublicPropertyLocationRepositoryImpl
         implements PublicPropertyLocationRepository {
 
-    private static final int BEDROOM_PLUS_THRESHOLD = 5;
-    private static final int BATHROOM_PLUS_THRESHOLD = 5;
-    private static final int TOILET_PLUS_THRESHOLD = 4;
-
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final long nearbyRadiusMeters;
+    private final PublicPropertySqlFilterBuilder filterBuilder;
 
     public PublicPropertyLocationRepositoryImpl(
             NamedParameterJdbcTemplate jdbcTemplate,
-            @Value("${app.listing.nearby-radius-meters:25000}") long nearbyRadiusMeters
+            @Value("${app.listing.nearby-radius-meters:25000}") long nearbyRadiusMeters,
+            PublicPropertySqlFilterBuilder filterBuilder
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.nearbyRadiusMeters = nearbyRadiusMeters;
+        this.filterBuilder = filterBuilder;
     }
 
     @Override
@@ -44,7 +39,7 @@ public class PublicPropertyLocationRepositoryImpl
             Pageable pageable
     ) {
         MapSqlParameterSource parameters = new MapSqlParameterSource();
-        List<String> conditions = buildConditions(filter, parameters);
+        List<String> conditions = filterBuilder.build(filter, parameters, "l");
         String whereClause = " WHERE " + String.join(" AND ", conditions);
         boolean hasCoordinates = filter.getNearLatitude() != null;
 
@@ -127,121 +122,6 @@ public class PublicPropertyLocationRepositoryImpl
         );
     }
 
-    private List<String> buildConditions(
-            PublicPropertyFilterRequest filter,
-            MapSqlParameterSource parameters
-    ) {
-        List<String> conditions = new ArrayList<>();
-        conditions.add("l.status = 'PUBLISHED'");
-
-        addEqualCondition(conditions, parameters, "l.state_id", "stateId", filter.getStateId());
-        addEqualCondition(conditions, parameters, "l.lga_id", "lgaId", filter.getLgaId());
-
-        if (hasText(filter.getNeighbourhood())) {
-            conditions.add("LOWER(l.neighbourhood) LIKE :neighbourhood ESCAPE '!'");
-            parameters.addValue(
-                    "neighbourhood",
-                    "%" + escapeLikePattern(
-                            filter.getNeighbourhood().toLowerCase(Locale.ROOT)
-                    ) + "%"
-            );
-        }
-
-        if (hasValues(filter.getPropertyTypeIds())) {
-            conditions.add("l.property_type_id IN (:propertyTypeIds)");
-            parameters.addValue("propertyTypeIds", filter.getPropertyTypeIds());
-        }
-
-        Set<Integer> bedrooms = expandBedroomCounts(filter.getBedroomCounts());
-        addCountCondition(
-                conditions,
-                parameters,
-                "l.bedroom_count",
-                "bedroomCounts",
-                bedrooms,
-                BEDROOM_PLUS_THRESHOLD
-        );
-        addCountCondition(
-                conditions,
-                parameters,
-                "l.bathroom_count",
-                "bathroomCounts",
-                filter.getBathroomCounts(),
-                BATHROOM_PLUS_THRESHOLD
-        );
-        addCountCondition(
-                conditions,
-                parameters,
-                "l.toilet_count",
-                "toiletCounts",
-                filter.getToiletCounts(),
-                TOILET_PLUS_THRESHOLD
-        );
-
-        if (filter.getMinRent() != null) {
-            conditions.add("l.rent_amount >= :minRent");
-            parameters.addValue("minRent", filter.getMinRent());
-        }
-        if (filter.getMaxRent() != null) {
-            conditions.add("l.rent_amount <= :maxRent");
-            parameters.addValue("maxRent", filter.getMaxRent());
-        }
-
-        return conditions;
-    }
-
-    private void addEqualCondition(
-            List<String> conditions,
-            MapSqlParameterSource parameters,
-            String column,
-            String parameterName,
-            Object value
-    ) {
-        if (value != null) {
-            conditions.add(column + " = :" + parameterName);
-            parameters.addValue(parameterName, value);
-        }
-    }
-
-    private void addCountCondition(
-            List<String> conditions,
-            MapSqlParameterSource parameters,
-            String column,
-            String parameterName,
-            Set<Integer> selectedCounts,
-            int plusThreshold
-    ) {
-        if (!hasValues(selectedCounts)) {
-            return;
-        }
-
-        Set<Integer> exactCounts = new LinkedHashSet<>(selectedCounts);
-        boolean includesPlus = exactCounts.remove(plusThreshold);
-        List<String> alternatives = new ArrayList<>();
-
-        if (!exactCounts.isEmpty()) {
-            alternatives.add(column + " IN (:" + parameterName + ")");
-            parameters.addValue(parameterName, exactCounts);
-        }
-        if (includesPlus) {
-            String plusParameter = parameterName + "Plus";
-            alternatives.add(column + " >= :" + plusParameter);
-            parameters.addValue(plusParameter, plusThreshold);
-        }
-
-        conditions.add("(" + String.join(" OR ", alternatives) + ")");
-    }
-
-    private Set<Integer> expandBedroomCounts(Set<Integer> selectedCounts) {
-        if (!hasValues(selectedCounts) || !selectedCounts.contains(1)) {
-            return selectedCounts;
-        }
-
-        Set<Integer> expanded = new LinkedHashSet<>(selectedCounts);
-        expanded.add(0);
-        return expanded;
-    }
-
     private LocationMatchLevel toMatchLevel(int rank) {
         return switch (rank) {
             case 0 -> LocationMatchLevel.NEARBY;
@@ -251,18 +131,4 @@ public class PublicPropertyLocationRepositoryImpl
         };
     }
 
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private boolean hasValues(Set<?> values) {
-        return values != null && !values.isEmpty();
-    }
-
-    private String escapeLikePattern(String value) {
-        return value
-                .replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_");
-    }
 }
