@@ -18,9 +18,10 @@ import java.util.UUID;
 public interface PropertyReviewRepository
         extends JpaRepository<PropertyReview, UUID> {
 
-    boolean existsByListing_IdAndReviewer_Id(
+    boolean existsByListing_IdAndReviewer_IdAndStatusNot(
             UUID listingId,
-            UUID reviewerId
+            UUID reviewerId,
+            ReviewStatus excludedStatus
     );
 
     boolean existsByIdAndStatus(

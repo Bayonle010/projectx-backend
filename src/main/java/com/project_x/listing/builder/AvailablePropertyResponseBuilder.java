@@ -4,10 +4,10 @@ import com.project_x.adress.entity.Lga;
 import com.project_x.adress.entity.State;
 import com.project_x.listing.dto.response.ListingAmenityResponse;
 import com.project_x.listing.dto.response.ListingWaterSourceResponse;
-import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
+import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
 import com.project_x.listing.dto.response.PublicPropertyImageResponse;
 import com.project_x.listing.dto.response.PublicPropertyOwnerResponse;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Amenity;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
@@ -23,16 +23,16 @@ import java.util.List;
 import java.util.Set;
 
 @Component
-public class PublicPropertyResponseBuilder {
+public class AvailablePropertyResponseBuilder {
 
-    public PublicPropertyResponse toResponse(
+    public AvailablePropertyResponse toResponse(
             Listing listing,
             String coverImageUrl
     ) {
         return toResponse(listing, coverImageUrl, null, null);
     }
 
-    public PublicPropertyResponse toResponse(
+    public AvailablePropertyResponse toResponse(
             Listing listing,
             String coverImageUrl,
             Long distanceMeters,
@@ -42,7 +42,7 @@ public class PublicPropertyResponseBuilder {
         State state = listing.getState();
         Lga lga = listing.getLga();
 
-        return PublicPropertyResponse.builder()
+        return AvailablePropertyResponse.builder()
                 .id(listing.getId())
                 .friendlyId(listing.getFriendlyId())
                 .relationshipType(listing.getRelationshipType())
@@ -66,14 +66,14 @@ public class PublicPropertyResponseBuilder {
                 .build();
     }
 
-    public PublicPropertyDetailsResponse toDetailsResponse(Listing listing) {
+    public AvailablePropertyDetailsResponse toDetailsResponse(Listing listing) {
         PropertyType propertyType = listing.getPropertyType();
         State state = listing.getState();
         Lga lga = listing.getLga();
         boolean exactAddressShared =
                 Boolean.TRUE.equals(listing.getShareAddressWithSeekers());
 
-        return PublicPropertyDetailsResponse.builder()
+        return AvailablePropertyDetailsResponse.builder()
                 .id(listing.getId())
                 .friendlyId(listing.getFriendlyId())
                 .relationshipType(listing.getRelationshipType())

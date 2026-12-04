@@ -2,6 +2,7 @@ package com.project_x.user.dto.respose;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.project_x.user.enums.PreferenceOnboardingStatus;
 import lombok.Builder;
 
 import java.util.UUID;
@@ -16,6 +17,7 @@ public record UserResponse (
         String lastName,
         String phoneNumber,
         boolean isEmailVerified,
-        String userType
+        String userType,
+        PreferenceOnboardingStatus preferenceOnboardingStatus
 ){
 }

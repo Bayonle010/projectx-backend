@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Builder
-public record PublicPropertyResponse(
+public record AvailablePropertyResponse(
         UUID id,
         String friendlyId,
         ListingRelationshipType relationshipType,

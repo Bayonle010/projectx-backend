@@ -14,12 +14,6 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "property_reviews",
-        uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_property_review_listing_reviewer",
-                        columnNames = {"listing_id", "reviewer_id"}
-                )
-        },
         indexes = {
                 @Index(
                         name = "idx_property_review_listing_status_created",

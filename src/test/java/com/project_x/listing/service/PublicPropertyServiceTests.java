@@ -5,10 +5,11 @@ import com.project_x.adress.entity.State;
 import com.project_x.adress.repository.LgaRepository;
 import com.project_x.adress.repository.StateRepository;
 import com.project_x.core.exception.BadRequestException;
-import com.project_x.listing.builder.PublicPropertyResponseBuilder;
-import com.project_x.listing.dto.request.PublicPropertyFilterRequest;
-import com.project_x.listing.dto.response.PublicPropertyDetailsResponse;
-import com.project_x.listing.dto.response.PublicPropertyResponse;
+import com.project_x.interaction.service.InteractionEventRecorder;
+import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
+import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
+import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.entity.PropertyType;
@@ -18,9 +19,9 @@ import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.PropertyTypeRepository;
 import com.project_x.listing.repository.PublicPropertyLocationRepository;
-import com.project_x.listing.repository.PublicPropertySearchHit;
+import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.impl.PublicPropertyServiceImpl;
-import com.project_x.listing.validation.PublicPropertyFilterValidator;
+import com.project_x.listing.validation.PropertySearchFilterValidator;
 import com.project_x.user.entity.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class PublicPropertyServiceTests {
 
@@ -92,10 +94,10 @@ class PublicPropertyServiceTests {
                 }
         );
 
-        PublicPropertyFilterRequest filter =
-                new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter =
+                new PropertySearchFilterRequest();
 
-        Page<PublicPropertyResponse> result = service(
+        Page<AvailablePropertyResponse> result = service(
                 listingRepository,
                 imageRepository
         ).fetchPublishedProperties(filter);
@@ -135,7 +137,7 @@ class PublicPropertyServiceTests {
                 }
         );
 
-        PublicPropertyDetailsResponse result = service(
+        AvailablePropertyDetailsResponse result = service(
                 listingRepository,
                 repository(
                         ListingImageRepository.class,
@@ -156,8 +158,8 @@ class PublicPropertyServiceTests {
 
     @Test
     void rejectsLgaFilterWhenStateIsMissing() {
-        PublicPropertyFilterRequest filter =
-                new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter =
+                new PropertySearchFilterRequest();
         filter.setLgaId(UUID.randomUUID());
 
         PublicPropertyServiceImpl service = service(
@@ -201,11 +203,11 @@ class PublicPropertyServiceTests {
                 }
         );
 
-        PublicPropertyFilterRequest filter =
-                new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter =
+                new PropertySearchFilterRequest();
         filter.setBedroomCounts(Set.of(0));
 
-        Page<PublicPropertyResponse> result = service(
+        Page<AvailablePropertyResponse> result = service(
                 listingRepository,
                 repository(
                         ListingImageRepository.class,
@@ -240,7 +242,7 @@ class PublicPropertyServiceTests {
                     if (method.getName().equals("search")) {
                         Pageable pageable = (Pageable) arguments[1];
                         return new PageImpl<>(
-                                List.of(new PublicPropertySearchHit(
+                                List.of(new PropertySearchHit(
                                         listingId,
                                         1250L,
                                         LocationMatchLevel.NEARBY
@@ -252,11 +254,11 @@ class PublicPropertyServiceTests {
                     return defaultValue(method.getReturnType());
                 }
         );
-        PublicPropertyFilterRequest filter = new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter = new PropertySearchFilterRequest();
         filter.setNearLatitude(6.6000);
         filter.setNearLongitude(3.3500);
 
-        Page<PublicPropertyResponse> result = service(
+        Page<AvailablePropertyResponse> result = service(
                 listingRepository,
                 repository(
                         ListingImageRepository.class,
@@ -265,7 +267,7 @@ class PublicPropertyServiceTests {
                 locationRepository
         ).fetchPublishedProperties(filter);
 
-        PublicPropertyResponse response = result.getContent().getFirst();
+        AvailablePropertyResponse response = result.getContent().getFirst();
         assertThat(response.distanceMeters()).isEqualTo(1250L);
         assertThat(response.locationMatchLevel()).isEqualTo(LocationMatchLevel.NEARBY);
     }
@@ -275,7 +277,7 @@ class PublicPropertyServiceTests {
         UUID stateId = UUID.randomUUID();
         UUID lgaId = UUID.randomUUID();
         AtomicInteger resolutionCalls = new AtomicInteger();
-        AtomicReference<PublicPropertyFilterRequest> searchedFilter =
+        AtomicReference<PropertySearchFilterRequest> searchedFilter =
                 new AtomicReference<>();
 
         NearbyLocationContextResolver resolver = (latitude, longitude) -> {
@@ -293,7 +295,7 @@ class PublicPropertyServiceTests {
                 (proxy, method, arguments) -> {
                     if (method.getName().equals("search")) {
                         searchedFilter.set(
-                                (PublicPropertyFilterRequest) arguments[0]
+                                (PropertySearchFilterRequest) arguments[0]
                         );
                         return Page.empty((Pageable) arguments[1]);
                     }
@@ -301,8 +303,8 @@ class PublicPropertyServiceTests {
                 }
         );
 
-        PublicPropertyFilterRequest filter =
-                new PublicPropertyFilterRequest();
+        PropertySearchFilterRequest filter =
+                new PropertySearchFilterRequest();
         filter.setNearLatitude(6.6018);
         filter.setNearLongitude(3.3515);
 
@@ -363,8 +365,8 @@ class PublicPropertyServiceTests {
             PublicPropertyLocationRepository locationRepository,
             NearbyLocationContextResolver locationContextResolver
     ) {
-        PublicPropertyFilterValidator filterValidator =
-                new PublicPropertyFilterValidator(
+        PropertySearchFilterValidator filterValidator =
+                new PropertySearchFilterValidator(
                         repository(
                                 StateRepository.class,
                                 (proxy, method, arguments) ->
@@ -385,10 +387,11 @@ class PublicPropertyServiceTests {
         return new PublicPropertyServiceImpl(
                 listingRepository,
                 imageRepository,
-                new PublicPropertyResponseBuilder(),
+                new AvailablePropertyResponseBuilder(),
                 filterValidator,
                 locationRepository,
-                locationContextResolver
+                locationContextResolver,
+                mock(InteractionEventRecorder.class)
         );
     }
 

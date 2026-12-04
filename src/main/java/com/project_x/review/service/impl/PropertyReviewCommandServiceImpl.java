@@ -4,6 +4,8 @@ import com.project_x.core.exception.AccessDeniedException;
 import com.project_x.core.exception.ConflictException;
 import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.review.dto.request.SavePropertyReviewRequest;
@@ -24,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -37,27 +41,23 @@ public class PropertyReviewCommandServiceImpl
     private final ReviewMapper reviewMapper;
     private final ReviewLikeRepository likeRepository;
     private final ReviewCommentRepository commentRepository;
+    private final InteractionEventRecorder interactionEventRecorder;
 
     @Override
     @Transactional
-    public PropertyReviewResponse create(
-            UUID listingId,
-            SavePropertyReviewRequest request,
-            AuthenticationIdentity auth
-    ) {
+    public PropertyReviewResponse create(UUID listingId, SavePropertyReviewRequest request, AuthenticationIdentity auth) {
         UUID reviewerId = UUID.fromString(auth.getId());
 
         Listing listing = listingRepository.findById(listingId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Property listing not found"
-                ));
+                .orElseThrow(() -> new ResourceNotFoundException("Property listing not found"));
 
         eligibilityPolicy.validate(listing, reviewerId);
 
         boolean alreadyReviewed =
-                reviewRepository.existsByListing_IdAndReviewer_Id(
+                reviewRepository.existsByListing_IdAndReviewer_IdAndStatusNot(
                         listingId,
-                        reviewerId
+                        reviewerId,
+                        ReviewStatus.DELETED
                 );
 
         if (alreadyReviewed) {
@@ -74,21 +74,14 @@ public class PropertyReviewCommandServiceImpl
 
         PropertyReview savedReview = reviewRepository.save(review);
 
-        return reviewMapper.toResponse(
-                savedReview,
-                0,
-                0,
-                false
-        );
+        recordRatingChange(reviewerId, listingId, null, savedReview.getOverallRating());
+
+        return reviewMapper.toResponse(savedReview, 0, 0, false);
     }
 
     @Override
     @Transactional
-    public PropertyReviewResponse update(
-            UUID reviewId,
-            SavePropertyReviewRequest request,
-            AuthenticationIdentity auth
-    ) {
+    public PropertyReviewResponse update(UUID reviewId, SavePropertyReviewRequest request, AuthenticationIdentity auth) {
         UUID reviewerId = UUID.fromString(auth.getId());
 
         PropertyReview review = reviewRepository
@@ -103,8 +96,16 @@ public class PropertyReviewCommandServiceImpl
             );
         }
 
+        Integer previousOverallRating = review.getOverallRating();
         reviewMapper.updateEntity(review, request);
         PropertyReview savedReview = reviewRepository.save(review);
+
+        recordRatingChange(
+                reviewerId,
+                review.getListing().getId(),
+                previousOverallRating,
+                savedReview.getOverallRating()
+        );
 
         return reviewMapper.toResponse(
                 savedReview,
@@ -122,10 +123,7 @@ public class PropertyReviewCommandServiceImpl
 
     @Override
     @Transactional
-    public void delete(
-            UUID reviewId,
-            AuthenticationIdentity auth
-    ) {
+    public void delete(UUID reviewId, AuthenticationIdentity auth) {
         UUID reviewerId = UUID.fromString(auth.getId());
 
         PropertyReview review = reviewRepository
@@ -140,7 +138,33 @@ public class PropertyReviewCommandServiceImpl
             );
         }
 
+        Integer previousOverallRating = review.getOverallRating();
         review.setStatus(ReviewStatus.DELETED);
         reviewRepository.save(review);
+
+        recordRatingChange(
+                reviewerId,
+                review.getListing().getId(),
+                previousOverallRating,
+                null
+        );
+    }
+
+    private void recordRatingChange(
+            UUID reviewerId,
+            UUID listingId,
+            Integer previousOverallRating,
+            Integer currentOverallRating
+    ) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("previousOverallRating", previousOverallRating);
+        metadata.put("currentOverallRating", currentOverallRating);
+
+        interactionEventRecorder.record(
+                reviewerId,
+                listingId,
+                InteractionType.REVIEW_RATING_CHANGED,
+                metadata
+        );
     }
 }

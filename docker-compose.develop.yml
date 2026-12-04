@@ -1,6 +1,26 @@
 name: projectx
 
 services:
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    container_name: projectx-rabbitmq
+    restart: unless-stopped
+
+    env_file:
+      - /etc/projectx/.env
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - backend
+
   app:
     build:
       context: .
@@ -15,8 +35,13 @@ services:
     expose:
       - "8082"
 
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
     networks:
       - proxy
+      - backend
 
   nginx:
     image: nginx:stable-alpine
@@ -69,6 +94,11 @@ networks:
   proxy:
     driver: bridge
 
+  backend:
+    driver: bridge
+    internal: true
+
 volumes:
+  rabbitmq_data:
   letsencrypt:
   certbot_www:

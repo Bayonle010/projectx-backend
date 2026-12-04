@@ -13,5 +13,7 @@ public interface AmenityRepository extends JpaRepository<Amenity, UUID> {
 
     List<Amenity> findAllByActiveTrue();
 
+    List<Amenity> findAllByIdInAndActiveTrue(Set<UUID> ids);
+
     boolean existsByImagePublicId(String imagePublicId);
 }

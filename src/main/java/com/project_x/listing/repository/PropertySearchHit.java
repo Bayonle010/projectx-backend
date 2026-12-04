@@ -4,7 +4,7 @@ import com.project_x.listing.enums.LocationMatchLevel;
 
 import java.util.UUID;
 
-public record PublicPropertySearchHit(
+public record PropertySearchHit(
         UUID listingId,
         Long distanceMeters,
         LocationMatchLevel locationMatchLevel

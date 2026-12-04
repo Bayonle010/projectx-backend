@@ -26,5 +26,7 @@ public interface PropertyTypeRepository
 
     List<PropertyType> findAllByOrderByNameAsc();
 
+    List<PropertyType> findAllByIdInAndActiveTrue(Set<UUID> ids);
+
     long countByIdInAndActiveTrue(Set<UUID> ids);
 }

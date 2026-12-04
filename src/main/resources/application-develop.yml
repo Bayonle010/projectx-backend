@@ -6,6 +6,9 @@ spring:
   application:
     name : projectx
 
+  rabbitmq:
+    host: rabbitmq
+
   docker:
     compose:
       enabled: false

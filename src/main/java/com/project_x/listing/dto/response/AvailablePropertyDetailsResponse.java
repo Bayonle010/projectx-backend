@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Builder
-public record PublicPropertyDetailsResponse(
+public record AvailablePropertyDetailsResponse(
         UUID id,
         String friendlyId,
         ListingRelationshipType relationshipType,
