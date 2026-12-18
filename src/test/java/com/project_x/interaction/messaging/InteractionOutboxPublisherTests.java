@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -77,6 +78,16 @@ class InteractionOutboxPublisherTests {
         assertThat(event.getPublishAttempts()).isEqualTo(1);
         assertThat(event.getNextAttemptAt()).isNotNull();
         assertThat(event.getLastError()).contains("Rabbit unavailable");
+
+        // A later recovery scan can publish the same durable event ID.
+        doNothing().when(rabbitPublisher).publish(
+                any(String.class), any(String.class), any(String.class),
+                any(String.class), any(Map.class)
+        );
+        publisher.publishPendingEvents();
+        assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.PUBLISHED);
+        assertThat(event.getPublishAttempts()).isEqualTo(2);
+        assertThat(event.getLastError()).isNull();
     }
 
     private InteractionOutboxEvent pendingEvent() {

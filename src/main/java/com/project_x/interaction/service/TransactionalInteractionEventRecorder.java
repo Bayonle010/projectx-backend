@@ -4,9 +4,13 @@ import com.project_x.interaction.dto.InteractionEventMessage;
 import com.project_x.interaction.entity.InteractionOutboxEvent;
 import com.project_x.interaction.enums.InteractionType;
 import com.project_x.interaction.enums.OutboxEventStatus;
+import com.project_x.interaction.messaging.InteractionOutboxReady;
 import com.project_x.interaction.repository.InteractionOutboxEventRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -23,6 +27,7 @@ public class TransactionalInteractionEventRecorder
 
     private final InteractionOutboxEventRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * This method intentionally participates in the caller's transaction.
@@ -30,6 +35,7 @@ public class TransactionalInteractionEventRecorder
      * back together, while all expensive processing remains asynchronous.
      */
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public UUID record(
             UUID userId,
             UUID listingId,
@@ -57,6 +63,7 @@ public class TransactionalInteractionEventRecorder
                 .nextAttemptAt(occurredAt)
                 .build());
 
+        eventPublisher.publishEvent(new InteractionOutboxReady(eventId));
         return eventId;
     }
 
