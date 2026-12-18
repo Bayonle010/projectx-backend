@@ -2,6 +2,7 @@ package com.project_x.interaction.messaging;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -30,7 +31,7 @@ class InteractionOutboxDispatcherTests {
             } finally {
                 finished.countDown();
             }
-            return false;
+            return new InteractionOutboxPublisher.BatchResult(false, null);
         });
         InteractionOutboxDispatcher dispatcher = new InteractionOutboxDispatcher(publisher);
         try {
@@ -48,11 +49,41 @@ class InteractionOutboxDispatcherTests {
     @Test
     void recoveryDrainsMultipleBatchesUntilNoMoreWork() {
         InteractionOutboxPublisher publisher = mock(InteractionOutboxPublisher.class);
-        when(publisher.publishPendingEvents()).thenReturn(true, true, false);
+        when(publisher.publishPendingEvents()).thenReturn(
+                new InteractionOutboxPublisher.BatchResult(true, null),
+                new InteractionOutboxPublisher.BatchResult(true, null),
+                new InteractionOutboxPublisher.BatchResult(false, null)
+        );
         InteractionOutboxDispatcher dispatcher = new InteractionOutboxDispatcher(publisher);
         try {
             dispatcher.drainPendingEvents();
             verify(publisher, times(3)).publishPendingEvents();
+        } finally {
+            dispatcher.shutdown();
+        }
+    }
+
+    @Test
+    void retriesAutomaticallyWithoutAnotherInteractionOrRecoveryScan() throws InterruptedException {
+        InteractionOutboxPublisher publisher = mock(InteractionOutboxPublisher.class);
+        CountDownLatch retried = new CountDownLatch(1);
+        AtomicReference<Instant> retryDeadline = new AtomicReference<>();
+        AtomicReference<Instant> retryStarted = new AtomicReference<>();
+        when(publisher.publishPendingEvents()).thenAnswer(invocation -> {
+            Instant deadline = Instant.now().plusMillis(100);
+            retryDeadline.set(deadline);
+            return new InteractionOutboxPublisher.BatchResult(false, deadline);
+        }).thenAnswer(invocation -> {
+            retryStarted.set(Instant.now());
+            retried.countDown();
+            return new InteractionOutboxPublisher.BatchResult(false, null);
+        });
+        InteractionOutboxDispatcher dispatcher = new InteractionOutboxDispatcher(publisher);
+        try {
+            dispatcher.onOutboxReady(new InteractionOutboxReady(UUID.randomUUID()));
+            assertThat(retried.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(retryStarted.get()).isAfterOrEqualTo(retryDeadline.get().minusMillis(1));
+            verify(publisher, times(2)).publishPendingEvents();
         } finally {
             dispatcher.shutdown();
         }

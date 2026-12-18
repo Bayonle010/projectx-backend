@@ -7,7 +7,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -28,9 +32,14 @@ public class InteractionOutboxDispatcher {
             runnable -> new Thread(runnable, "interaction-outbox"),
             new ThreadPoolExecutor.DiscardPolicy()
     );
+    private final ScheduledThreadPoolExecutor retryScheduler = new ScheduledThreadPoolExecutor(
+            1, runnable -> new Thread(runnable, "interaction-outbox-retry"));
+    private ScheduledFuture<?> scheduledRetry;
+    private Instant scheduledRetryAt;
 
     public InteractionOutboxDispatcher(InteractionOutboxPublisher publisher) {
         this.publisher = publisher;
+        retryScheduler.setRemoveOnCancelPolicy(true);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -53,17 +62,48 @@ public class InteractionOutboxDispatcher {
 
     void drainPendingEvents() {
         try {
-            while (!Thread.currentThread().isInterrupted()
-                    && publisher.publishPendingEvents()) {
-                // The publisher commits each batch in its own transaction.
+            while (!Thread.currentThread().isInterrupted()) {
+                InteractionOutboxPublisher.BatchResult result = publisher.publishPendingEvents();
+                // The transactional publisher has committed before returning.
+                scheduleRetry(result.retryAt());
+                if (!result.hasMore()) {
+                    return;
+                }
             }
         } catch (RuntimeException exception) {
             log.warn("Outbox drain failed; pending events will be recovered", exception);
         }
     }
 
+    private synchronized void scheduleRetry(Instant retryAt) {
+        if (retryAt == null || retryScheduler.isShutdown()) {
+            return;
+        }
+        // Keep only the earliest outstanding wake-up; subsequent scans will
+        // discover the next persisted retry deadline.
+        if (scheduledRetryAt != null && !retryAt.isBefore(scheduledRetryAt)) {
+            return;
+        }
+        if (scheduledRetry != null) {
+            scheduledRetry.cancel(false);
+        }
+        scheduledRetryAt = retryAt;
+        long delay = Math.max(1, Duration.between(Instant.now(), retryAt).toNanos());
+        scheduledRetry = retryScheduler.schedule(() -> retryDue(retryAt), delay, TimeUnit.NANOSECONDS);
+    }
+
+    private synchronized void retryDue(Instant retryAt) {
+        if (!retryAt.equals(scheduledRetryAt)) {
+            return;
+        }
+        scheduledRetryAt = null;
+        scheduledRetry = null;
+        wakeWorker();
+    }
+
     @PreDestroy
-    public void shutdown() {
+    public synchronized void shutdown() {
+        retryScheduler.shutdownNow();
         executor.shutdownNow();
     }
 }

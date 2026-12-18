@@ -25,4 +25,12 @@ public interface InteractionOutboxEventRepository
             @Param("now") Instant now,
             @Param("batchSize") int batchSize
     );
+
+    @Query("""
+            SELECT MIN(event.nextAttemptAt)
+            FROM InteractionOutboxEvent event
+            WHERE event.status = com.project_x.interaction.enums.OutboxEventStatus.PENDING
+              AND event.nextAttemptAt > :after
+            """)
+    Instant findNextRetryAfter(@Param("after") Instant after);
 }
