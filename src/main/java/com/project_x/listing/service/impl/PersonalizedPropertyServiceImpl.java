@@ -4,8 +4,8 @@ import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
-import com.project_x.listing.entity.Listing;
 import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
@@ -56,20 +56,19 @@ public class PersonalizedPropertyServiceImpl
     private Page<AvailablePropertyResponse> buildResponsePage(Page<PropertySearchHit> hitPage, Pageable pageable) {
         List<UUID> listingIds = hitPage.getContent().stream().map(PropertySearchHit::listingId).toList();
 
-        Map<UUID, Listing> listingsById = listingIds.isEmpty()
+        Map<UUID, PropertyCardProjection> listingsById = listingIds.isEmpty()
                 ? Map.of()
-                : listingRepository.findByIdIn(listingIds).stream()
-                .collect(Collectors.toMap(Listing::getId, listing -> listing));
+                : listingRepository.findPropertyCardsByIdIn(listingIds).stream()
+                .collect(Collectors.toMap(PropertyCardProjection::getId, listing -> listing));
 
-        List<Listing> orderedListings = listingIds.stream()
-                .map(listingsById::get)
-                .filter(java.util.Objects::nonNull)
+        List<UUID> availableIds = listingIds.stream()
+                .filter(listingsById::containsKey)
                 .toList();
-        Map<UUID, String> coverImageUrls = fetchCoverImageUrls(orderedListings);
+        Map<UUID, String> coverImageUrls = fetchCoverImageUrls(availableIds);
 
         List<AvailablePropertyResponse> responses = hitPage.getContent().stream()
                 .map(hit -> {
-                    Listing listing = listingsById.get(hit.listingId());
+                    PropertyCardProjection listing = listingsById.get(hit.listingId());
                     if (listing == null) {
                         return null;
                     }
@@ -112,11 +111,7 @@ public class PersonalizedPropertyServiceImpl
         }
     }
 
-    private Map<UUID, String> fetchCoverImageUrls(List<Listing> listings) {
-        List<UUID> listingIds = listings.stream()
-                .map(Listing::getId)
-                .toList();
-
+    private Map<UUID, String> fetchCoverImageUrls(List<UUID> listingIds) {
         if (listingIds.isEmpty()) {
             return Map.of();
         }

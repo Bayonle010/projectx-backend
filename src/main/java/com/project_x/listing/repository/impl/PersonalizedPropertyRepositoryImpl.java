@@ -51,8 +51,33 @@ public class PersonalizedPropertyRepositoryImpl
         List<String> conditions = filterBuilder.build(filter, parameters, "l");
         String whereClause = " WHERE " + String.join(" AND ", conditions);
 
+        // Materialize request-specific inputs once. Each eligible listing still
+        // receives the original scores before sorting and applying pagination.
         String searchSql = """
-                WITH ranked_properties AS (
+                WITH user_affinities AS MATERIALIZED (
+                    SELECT dimension, affinity_value,
+                           score * POWER(
+                               0.5,
+                               GREATEST(EXTRACT(EPOCH FROM (
+                                   CURRENT_TIMESTAMP - last_interaction_at
+                               )), 0) / :halfLifeSeconds
+                           ) AS effective_score
+                    FROM user_property_affinities
+                    WHERE user_id = :userId
+                ), user_preference AS MATERIALIZED (
+                    SELECT p.id, p.state_id, p.lga_id, LOWER(TRIM(p.neighbourhood)) AS neighbourhood,
+                           p.bedroom_count, p.min_rent, p.max_rent, p.rent_payment_frequency,
+                           ARRAY(SELECT t.property_type_id FROM user_preference_property_types t
+                                 WHERE t.preference_id = p.id) AS property_type_ids,
+                           ARRAY(SELECT a.amenity_id FROM user_preference_amenities a
+                                 WHERE a.preference_id = p.id) AS amenity_ids
+                    FROM user_property_preferences p
+                    WHERE p.user_id = :userId
+                ), request_location AS MATERIALIZED (
+                    SELECT CASE WHEN :hasCoordinates THEN
+                        ST_SetSRID(ST_MakePoint(:nearLongitude, :nearLatitude), 4326)::geography
+                    ELSE NULL END AS point
+                ), ranked_properties AS (
                     SELECT
                         l.id,
                         l.created_at,
@@ -61,8 +86,8 @@ public class PersonalizedPropertyRepositoryImpl
                         %s AS learned_score,
                         %s AS onboarding_score
                     FROM listings l
-                    LEFT JOIN user_property_preferences p
-                        ON p.user_id = :userId
+                    LEFT JOIN user_preference p ON TRUE
+                    CROSS JOIN request_location request
                     %s
                 )
                 SELECT id, location_rank, distance_meters, created_at
@@ -159,10 +184,7 @@ public class PersonalizedPropertyRepositoryImpl
                     WHEN :hasCoordinates AND l.location IS NOT NULL AND
                         ST_DWithin(
                             l.location,
-                            ST_SetSRID(
-                                ST_MakePoint(:nearLongitude, :nearLatitude),
-                                4326
-                            )::geography,
+                            request.point,
                             :nearbyRadiusMeters
                         ) THEN 0
                     WHEN :hasNearLga AND l.lga_id = :nearLgaId THEN 1
@@ -178,10 +200,7 @@ public class PersonalizedPropertyRepositoryImpl
                     WHEN :hasCoordinates AND l.location IS NOT NULL THEN
                         ST_Distance(
                             l.location,
-                            ST_SetSRID(
-                                ST_MakePoint(:nearLongitude, :nearLatitude),
-                                4326
-                            )::geography
+                            request.point
                         )
                     ELSE NULL
                 END
@@ -189,23 +208,13 @@ public class PersonalizedPropertyRepositoryImpl
     }
 
     private String learnedScoreSql() {
+        // The decay calculation runs once per affinity in the CTE. EXISTS
+        // preserves one contribution per learned amenity regardless of joins.
         return """
-                COALESCE((
-                    SELECT SUM(
-                        affinity.score * POWER(
-                            0.5,
-                            GREATEST(
-                                EXTRACT(EPOCH FROM (
-                                    CURRENT_TIMESTAMP
-                                    - affinity.last_interaction_at
-                                )),
-                                0
-                            ) / :halfLifeSeconds
-                        )
-                    )
-                    FROM user_property_affinities affinity
-                    WHERE affinity.user_id = :userId
-                      AND (
+                CASE WHEN NOT EXISTS (SELECT 1 FROM user_affinities) THEN 0 ELSE COALESCE((
+                    SELECT SUM(affinity.effective_score)
+                    FROM user_affinities affinity
+                    WHERE (
                         (affinity.dimension = 'STATE'
                             AND affinity.affinity_value = CAST(l.state_id AS TEXT))
                         OR (affinity.dimension = 'LGA'
@@ -230,7 +239,7 @@ public class PersonalizedPropertyRepositoryImpl
                                       = affinity.affinity_value
                             ))
                       )
-                ), 0)
+                ), 0) END
                 """.formatted(rentBandSql());
     }
 
@@ -248,21 +257,19 @@ public class PersonalizedPropertyRepositoryImpl
     }
 
     private String onboardingScoreSql() {
+        // Preference collections are unique per preference and option. Array
+        // membership keeps property-type scoring and per-amenity counts intact.
         return """
-                COALESCE(
+                CASE WHEN p.id IS NULL THEN 0 ELSE COALESCE(
                     CASE WHEN p.state_id = l.state_id
                         THEN :onboardingStateScore ELSE 0 END
                     + CASE WHEN p.lga_id = l.lga_id
                         THEN :onboardingLgaScore ELSE 0 END
                     + CASE WHEN p.neighbourhood IS NOT NULL
-                            AND LOWER(TRIM(p.neighbourhood)) = LOWER(TRIM(l.neighbourhood))
+                            AND p.neighbourhood = LOWER(TRIM(l.neighbourhood))
                         THEN :onboardingNeighbourhoodScore ELSE 0 END
-                    + CASE WHEN EXISTS (
-                            SELECT 1
-                            FROM user_preference_property_types preferred_type
-                            WHERE preferred_type.preference_id = p.id
-                              AND preferred_type.property_type_id = l.property_type_id
-                        ) THEN :onboardingPropertyTypeScore ELSE 0 END
+                    + CASE WHEN l.property_type_id = ANY(p.property_type_ids)
+                        THEN :onboardingPropertyTypeScore ELSE 0 END
                     + CASE WHEN p.bedroom_count = l.bedroom_count
                             OR (p.bedroom_count = 1 AND l.bedroom_count = 0)
                         THEN :onboardingBedroomScore ELSE 0 END
@@ -272,16 +279,14 @@ public class PersonalizedPropertyRepositoryImpl
                         THEN :onboardingRentScore ELSE 0 END
                     + CASE WHEN p.rent_payment_frequency = l.rent_payment_frequency
                         THEN :onboardingPaymentFrequencyScore ELSE 0 END
-                    + :onboardingAmenityScore * (
+                    + :onboardingAmenityScore * CASE WHEN cardinality(p.amenity_ids) = 0 THEN 0 ELSE (
                         SELECT COUNT(*)
-                        FROM user_preference_amenities preferred_amenity
-                        JOIN listing_amenities listing_amenity
-                          ON listing_amenity.amenity_id = preferred_amenity.amenity_id
-                        WHERE preferred_amenity.preference_id = p.id
-                          AND listing_amenity.listing_id = l.id
-                    ),
+                        FROM listing_amenities listing_amenity
+                        WHERE listing_amenity.listing_id = l.id
+                          AND listing_amenity.amenity_id = ANY(p.amenity_ids)
+                    ) END,
                     0
-                )
+                ) END
                 """;
     }
 

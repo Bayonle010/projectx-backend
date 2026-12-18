@@ -4,7 +4,7 @@ import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
-import com.project_x.listing.entity.Listing;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.enums.LocationMatchLevel;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
@@ -85,10 +85,14 @@ class PersonalizedPropertyServiceTests {
                     )
             ), pageable, 2);
         });
-        when(listingRepository.findByIdIn(any())).thenReturn(List.of(
-                Listing.builder().id(secondListingId).build(),
-                Listing.builder().id(firstListingId).build()
-        ));
+        PropertyCardProjection firstCard = mock(PropertyCardProjection.class);
+        PropertyCardProjection secondCard = mock(PropertyCardProjection.class);
+        UUID ownerId = UUID.randomUUID();
+        when(firstCard.getId()).thenReturn(firstListingId);
+        when(firstCard.getOwnerId()).thenReturn(ownerId);
+        when(firstCard.getOwnerFirstName()).thenReturn("Bayo");
+        when(secondCard.getId()).thenReturn(secondListingId);
+        when(listingRepository.findPropertyCardsByIdIn(any())).thenReturn(List.of(secondCard, firstCard));
         when(imageRepository.findByListing_IdInAndPosition(any(), anyInt()))
                 .thenReturn(List.of());
 
@@ -104,6 +108,10 @@ class PersonalizedPropertyServiceTests {
                 .isEqualTo(LocationMatchLevel.NEARBY);
         assertThat(result.getContent().get(1).locationMatchLevel())
                 .isEqualTo(LocationMatchLevel.STATE);
+        assertThat(result.getContent().getFirst().owner().id()).isEqualTo(ownerId);
+        assertThat(result.getContent().getFirst().owner().firstName()).isEqualTo("Bayo");
+        assertThat(result.getContent().get(1).owner()).isNull();
+        verify(listingRepository).findPropertyCardsByIdIn(List.of(firstListingId, secondListingId));
         verify(filterValidator).validateAndNormalize(filter);
         verify(personalizedRepository).search(
                 eq(userId),

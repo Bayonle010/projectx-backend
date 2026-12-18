@@ -2,6 +2,7 @@ package com.project_x.listing.repository;
 
 import com.project_x.coverage.projection.StateCoverageCountProjection;
 import com.project_x.listing.dto.projection.ListingAmenityReferenceProjection;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.projection.SimilarPropertyFeaturesProjection;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.ListingStatus;
@@ -183,6 +184,28 @@ public interface ListingRepository
             "propertyType"
     })
     List<Listing> findByIdIn(List<UUID> ids);
+
+    @Query("""
+            SELECT l.id AS id, l.friendlyId AS friendlyId,
+                   l.relationshipType AS relationshipType,
+                   t.id AS propertyTypeId, t.name AS propertyTypeName,
+                   l.bedroomCount AS bedroomCount, l.bathroomCount AS bathroomCount,
+                   l.toiletCount AS toiletCount,
+                   s.id AS stateId, s.name AS stateName,
+                   a.id AS lgaId, a.name AS lgaName,
+                   l.neighbourhood AS neighbourhood, l.rentAmount AS rentAmount,
+                   l.rentPaymentFrequency AS rentPaymentFrequency,
+                   o.id AS ownerId, o.firstname AS ownerFirstName,
+                   o.lastname AS ownerLastName, o.avatar AS ownerAvatar,
+                   l.createdAt AS createdAt
+            FROM Listing l
+            LEFT JOIN l.propertyType t
+            LEFT JOIN l.state s
+            LEFT JOIN l.lga a
+            LEFT JOIN l.owner o
+            WHERE l.id IN :ids
+            """)
+    List<PropertyCardProjection> findPropertyCardsByIdIn(@Param("ids") List<UUID> ids);
 
     boolean existsByPropertyType_Id(UUID propertyTypeId);
 

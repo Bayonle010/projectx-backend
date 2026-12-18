@@ -3,6 +3,7 @@ package com.project_x.listing.builder;
 import com.project_x.adress.entity.Lga;
 import com.project_x.adress.entity.State;
 import com.project_x.listing.dto.response.ListingAmenityResponse;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.response.ListingWaterSourceResponse;
 import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
 import com.project_x.listing.dto.response.PublicPropertyImageResponse;
@@ -24,6 +25,41 @@ import java.util.Set;
 
 @Component
 public class AvailablePropertyResponseBuilder {
+
+    public AvailablePropertyResponse toResponse(
+            PropertyCardProjection card,
+            String coverImageUrl,
+            Long distanceMeters,
+            LocationMatchLevel locationMatchLevel
+    ) {
+        PublicPropertyOwnerResponse owner = card.getOwnerId() == null
+                ? null
+                : new PublicPropertyOwnerResponse(card.getOwnerId(), card.getOwnerFirstName(),
+                        card.getOwnerLastName(), card.getOwnerAvatar());
+
+        return AvailablePropertyResponse.builder()
+                .id(card.getId())
+                .friendlyId(card.getFriendlyId())
+                .relationshipType(card.getRelationshipType())
+                .propertyTypeId(card.getPropertyTypeId())
+                .propertyTypeName(card.getPropertyTypeName())
+                .bedroomCount(card.getBedroomCount())
+                .bathroomCount(card.getBathroomCount())
+                .toiletCount(card.getToiletCount())
+                .stateId(card.getStateId())
+                .stateName(card.getStateName())
+                .lgaId(card.getLgaId())
+                .lgaName(card.getLgaName())
+                .neighbourhood(card.getNeighbourhood())
+                .rentAmount(card.getRentAmount())
+                .rentPaymentFrequency(card.getRentPaymentFrequency())
+                .coverImageUrl(coverImageUrl)
+                .distanceMeters(distanceMeters)
+                .locationMatchLevel(locationMatchLevel)
+                .owner(owner)
+                .createdAt(card.getCreatedAt())
+                .build();
+    }
 
     public AvailablePropertyResponse toResponse(
             Listing listing,
