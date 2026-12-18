@@ -6,7 +6,6 @@ import com.project_x.interaction.enums.OutboxEventStatus;
 import com.project_x.interaction.repository.InteractionOutboxEventRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,12 +34,8 @@ public class InteractionOutboxPublisher {
         this.batchSize = batchSize;
     }
 
-    @Scheduled(
-            fixedDelayString = "${app.interaction.outbox-publish-delay-ms:1000}",
-            initialDelayString = "${app.interaction.outbox-initial-delay-ms:5000}"
-    )
     @Transactional
-    public void publishPendingEvents() {
+    public boolean publishPendingEvents() {
         Instant now = Instant.now();
         List<InteractionOutboxEvent> events =
                 outboxRepository.lockNextPendingBatch(now, batchSize);
@@ -50,9 +45,12 @@ public class InteractionOutboxPublisher {
                 // A broker outage normally affects the whole batch. Stop after
                 // the first failed confirmation so one polling cycle cannot
                 // hold a database transaction open for batchSize * timeout.
-                break;
+                return false;
             }
         }
+        // A full batch may mean more due events remain. Each batch commits
+        // separately before the worker starts the next one.
+        return events.size() == batchSize;
     }
 
     private boolean publish(

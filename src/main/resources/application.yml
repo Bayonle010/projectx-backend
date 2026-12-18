@@ -114,7 +114,8 @@ app:
 
   interaction:
     outbox-batch-size: 100
-    outbox-publish-delay-ms: 1000
+    # Recover missed wake-ups and failed publishes without keeping Neon active.
+    outbox-recovery-delay-ms: 900000
     outbox-initial-delay-ms: 5000
 
   cors:
