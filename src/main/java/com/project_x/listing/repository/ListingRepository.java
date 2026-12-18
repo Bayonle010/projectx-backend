@@ -177,35 +177,12 @@ public interface ListingRepository
     @Query("SELECT listing FROM Listing listing WHERE listing.id = :id")
     Optional<Listing> findPreferenceSignalsById(@Param("id") UUID id);
 
-    @EntityGraph(attributePaths = {
-            "state",
-            "lga",
-            "owner",
-            "propertyType"
-    })
-    List<Listing> findByIdIn(List<UUID> ids);
-
-    @Query("""
-            SELECT l.id AS id, l.friendlyId AS friendlyId,
-                   l.relationshipType AS relationshipType,
-                   t.id AS propertyTypeId, t.name AS propertyTypeName,
-                   l.bedroomCount AS bedroomCount, l.bathroomCount AS bathroomCount,
-                   l.toiletCount AS toiletCount,
-                   s.id AS stateId, s.name AS stateName,
-                   a.id AS lgaId, a.name AS lgaName,
-                   l.neighbourhood AS neighbourhood, l.rentAmount AS rentAmount,
-                   l.rentPaymentFrequency AS rentPaymentFrequency,
-                   o.id AS ownerId, o.firstname AS ownerFirstName,
-                   o.lastname AS ownerLastName, o.avatar AS ownerAvatar,
-                   l.createdAt AS createdAt
-            FROM Listing l
-            LEFT JOIN l.propertyType t
-            LEFT JOIN l.state s
-            LEFT JOIN l.lga a
-            LEFT JOIN l.owner o
-            WHERE l.id IN :ids
-            """)
+    @Query("SELECT " + PropertyCardQuery.FIELDS + " FROM Listing l "
+            + PropertyCardQuery.JOINS + " WHERE l.id IN :ids"
+            + " AND l.status = com.project_x.listing.enums.ListingStatus.PUBLISHED")
     List<PropertyCardProjection> findPropertyCardsByIdIn(@Param("ids") List<UUID> ids);
+
+    boolean existsByIdAndStatus(UUID id, ListingStatus status);
 
     boolean existsByPropertyType_Id(UUID propertyTypeId);
 

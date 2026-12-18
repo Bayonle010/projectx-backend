@@ -42,6 +42,8 @@ public class PublicPropertyLocationRepositoryImpl
         List<String> conditions = filterBuilder.build(filter, parameters, "l");
         String whereClause = " WHERE " + String.join(" AND ", conditions);
         boolean hasCoordinates = filter.getNearLatitude() != null;
+        boolean hasLocationContext = hasCoordinates || filter.getNearStateId() != null
+                || filter.getNearLgaId() != null;
 
         parameters.addValue("hasCoordinates", hasCoordinates);
         parameters.addValue("nearLatitude", filter.getNearLatitude(), Types.DOUBLE);
@@ -85,11 +87,14 @@ public class PublicPropertyLocationRepositoryImpl
                 END
                 """;
 
-        String searchSql = "SELECT l.id, " + locationRank + " AS location_rank, "
+        // Ordinary browsing retains recent-first order and null location metadata.
+        String searchSql = hasLocationContext ? "SELECT l.id, " + locationRank + " AS location_rank, "
                 + distance + " AS distance_meters FROM listings l"
                 + whereClause
                 + " ORDER BY location_rank ASC, distance_meters ASC NULLS LAST, "
-                + "l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset";
+                + "l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset"
+                : "SELECT l.id, NULL::integer AS location_rank, NULL::double precision AS distance_meters FROM listings l"
+                    + whereClause + " ORDER BY l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset";
 
         List<PropertySearchHit> hits = jdbcTemplate.query(
                 searchSql,
@@ -104,7 +109,7 @@ public class PublicPropertyLocationRepositoryImpl
                     return new PropertySearchHit(
                             resultSet.getObject("id", java.util.UUID.class),
                             roundedDistance,
-                            toMatchLevel(rank)
+                            hasLocationContext ? toMatchLevel(rank) : null
                     );
                 }
         );

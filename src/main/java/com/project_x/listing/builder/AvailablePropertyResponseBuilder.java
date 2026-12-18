@@ -61,47 +61,6 @@ public class AvailablePropertyResponseBuilder {
                 .build();
     }
 
-    public AvailablePropertyResponse toResponse(
-            Listing listing,
-            String coverImageUrl
-    ) {
-        return toResponse(listing, coverImageUrl, null, null);
-    }
-
-    public AvailablePropertyResponse toResponse(
-            Listing listing,
-            String coverImageUrl,
-            Long distanceMeters,
-            LocationMatchLevel locationMatchLevel
-    ) {
-        PropertyType propertyType = listing.getPropertyType();
-        State state = listing.getState();
-        Lga lga = listing.getLga();
-
-        return AvailablePropertyResponse.builder()
-                .id(listing.getId())
-                .friendlyId(listing.getFriendlyId())
-                .relationshipType(listing.getRelationshipType())
-                .propertyTypeId(propertyType == null ? null : propertyType.getId())
-                .propertyTypeName(propertyType == null ? null : propertyType.getName())
-                .bedroomCount(listing.getBedroomCount())
-                .bathroomCount(listing.getBathroomCount())
-                .toiletCount(listing.getToiletCount())
-                .stateId(state == null ? null : state.getId())
-                .stateName(state == null ? null : state.getName())
-                .lgaId(lga == null ? null : lga.getId())
-                .lgaName(lga == null ? null : lga.getName())
-                .neighbourhood(listing.getNeighbourhood())
-                .rentAmount(listing.getRentAmount())
-                .rentPaymentFrequency(listing.getRentPaymentFrequency())
-                .coverImageUrl(coverImageUrl)
-                .distanceMeters(distanceMeters)
-                .locationMatchLevel(locationMatchLevel)
-                .owner(toOwnerResponse(listing.getOwner()))
-                .createdAt(listing.getCreatedAt())
-                .build();
-    }
-
     public AvailablePropertyDetailsResponse toDetailsResponse(Listing listing) {
         PropertyType propertyType = listing.getPropertyType();
         State state = listing.getState();

@@ -6,7 +6,7 @@ import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
-import com.project_x.listing.entity.ListingImage;
+import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.PersonalizedPropertyRepository;
@@ -123,8 +123,8 @@ public class PersonalizedPropertyServiceImpl
                 )
                 .stream()
                 .collect(Collectors.toMap(
-                        image -> image.getListing().getId(),
-                        ListingImage::getUrl,
+                        PropertyCoverProjection::getListingId,
+                        PropertyCoverProjection::getUrl,
                         (first, ignored) -> first,
                         LinkedHashMap::new
                 ));

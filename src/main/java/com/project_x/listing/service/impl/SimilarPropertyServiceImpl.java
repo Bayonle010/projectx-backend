@@ -4,11 +4,11 @@ import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.internal.SimilarPropertyFeatures;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.projection.ListingAmenityReferenceProjection;
 import com.project_x.listing.dto.request.SimilarPropertyRequest;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
-import com.project_x.listing.entity.Listing;
-import com.project_x.listing.entity.ListingImage;
+import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
@@ -225,11 +225,11 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
         List<UUID> rankedIds = rankedCandidates.stream()
                 .map(candidate -> candidate.features().id())
                 .toList();
-        // Hydrate complete entities only after reducing the pool to 8.
-        Map<UUID, Listing> listingsById = listingRepository
-                .findByIdIn(rankedIds)
+        // Fetch only card fields after reducing the candidate pool to eight.
+        Map<UUID, PropertyCardProjection> listingsById = listingRepository
+                .findPropertyCardsByIdIn(rankedIds)
                 .stream()
-                .collect(Collectors.toMap(Listing::getId, listing -> listing));
+                .collect(Collectors.toMap(PropertyCardProjection::getId, listing -> listing));
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(rankedIds);
 
         return rankedCandidates.stream()
@@ -237,7 +237,7 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                         candidate.features().id()
                 ))
                 .map(candidate -> {
-                    Listing listing = listingsById.get(
+                    PropertyCardProjection listing = listingsById.get(
                             candidate.features().id()
                     );
                     return responseBuilder.toResponse(
@@ -282,8 +282,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                 )
                 .stream()
                 .collect(Collectors.toMap(
-                        image -> image.getListing().getId(),
-                        ListingImage::getUrl,
+                        PropertyCoverProjection::getListingId,
+                        PropertyCoverProjection::getUrl,
                         (first, ignored) -> first,
                         LinkedHashMap::new
                 ));

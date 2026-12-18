@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Lightweight immutable scoring model. Complete Listing entities are fetched
- * only for the final properties returned to the client.
+ * Lightweight immutable scoring model. Card fields are fetched separately
+ * only for the final ranked properties returned to the client.
  */
 public record SimilarPropertyFeatures(
         UUID id,
