@@ -7,11 +7,12 @@ import com.project_x.adress.repository.StateRepository;
 import com.project_x.core.exception.BadRequestException;
 import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
+import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.dto.request.PropertySearchFilterRequest;
 import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
-import com.project_x.listing.entity.ListingImage;
 import com.project_x.listing.entity.PropertyType;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.enums.LocationMatchLevel;
@@ -41,13 +42,17 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PublicPropertyServiceTests {
 
     @Test
     void fetchesOnlyPublishedPropertiesAndLoadsCoversInOneBatch() {
         UUID listingId = UUID.randomUUID();
-        Listing listing = listing(listingId);
+        PropertyCardProjection card = card(listingId);
+        PropertyCoverProjection cover = mock(PropertyCoverProjection.class);
+        when(cover.getListingId()).thenReturn(listingId);
+        when(cover.getUrl()).thenReturn("https://images.example/cover.jpg");
         AtomicReference<Pageable> requestedPageable =
                 new AtomicReference<>();
         AtomicReference<List<UUID>> coverListingIds =
@@ -57,17 +62,8 @@ class PublicPropertyServiceTests {
         ListingRepository listingRepository = repository(
                 ListingRepository.class,
                 (proxy, method, arguments) -> {
-                    if (
-                            method.getName().equals("findAll")
-                                    && arguments.length == 2
-                                    && arguments[1] instanceof Pageable
-                    ) {
-                        requestedPageable.set((Pageable) arguments[1]);
-                        return new PageImpl<>(
-                                List.of(listing),
-                                (Pageable) arguments[1],
-                                1
-                        );
+                    if (method.getName().equals("findPropertyCardsByIdIn")) {
+                        return List.of(card);
                     }
                     return defaultValue(method.getReturnType());
                 }
@@ -82,13 +78,7 @@ class PublicPropertyServiceTests {
                         coverListingIds.set(
                                 List.copyOf((List<UUID>) arguments[0])
                         );
-                        return List.of(ListingImage.builder()
-                                .id(UUID.randomUUID())
-                                .listing(listing)
-                                .position(0)
-                                .url("https://images.example/cover.jpg")
-                                .publicId("cover")
-                                .build());
+                        return List.of(cover);
                     }
                     return defaultValue(method.getReturnType());
                 }
@@ -99,7 +89,11 @@ class PublicPropertyServiceTests {
 
         Page<AvailablePropertyResponse> result = service(
                 listingRepository,
-                imageRepository
+                imageRepository,
+                (filterRequest, pageable) -> {
+                    requestedPageable.set(pageable);
+                    return new PageImpl<>(List.of(new PropertySearchHit(listingId, null, null)), pageable, 1);
+                }
         ).fetchPublishedProperties(filter);
 
         assertThat(requestedPageable.get().getPageNumber()).isZero();
@@ -109,6 +103,7 @@ class PublicPropertyServiceTests {
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().getFirst().coverImageUrl())
                 .isEqualTo("https://images.example/cover.jpg");
+        assertThat(result.getContent().getFirst().locationMatchLevel()).isNull();
     }
 
     @Test
@@ -192,12 +187,9 @@ class PublicPropertyServiceTests {
                 ListingRepository.class,
                 (proxy, method, arguments) -> {
                     if (
-                            method.getName().equals("findAll")
-                                    && arguments.length == 2
-                                    && arguments[1] instanceof Pageable pageable
+                            method.getName().equals("findPropertyCardsByIdIn")
                     ) {
-                        listingQueries.incrementAndGet();
-                        return Page.empty(pageable);
+                        throw new AssertionError("Empty search must not load cards");
                     }
                     return defaultValue(method.getReturnType());
                 }
@@ -213,7 +205,12 @@ class PublicPropertyServiceTests {
                         ListingImageRepository.class,
                         (proxy, method, arguments) ->
                                 defaultValue(method.getReturnType())
-                )
+                ),
+                (filterRequest, pageable) -> {
+                    listingQueries.incrementAndGet();
+                    assertThat(filterRequest.getBedroomCounts()).containsExactly(0);
+                    return Page.empty(pageable);
+                }
         ).fetchPublishedProperties(filter);
 
         assertThat(listingQueries.get()).isEqualTo(1);
@@ -230,8 +227,8 @@ class PublicPropertyServiceTests {
         ListingRepository listingRepository = repository(
                 ListingRepository.class,
                 (proxy, method, arguments) -> {
-                    if (method.getName().equals("findByIdIn")) {
-                        return List.of(listing);
+                    if (method.getName().equals("findPropertyCardsByIdIn")) {
+                        return List.of(card(listingId));
                     }
                     return defaultValue(method.getReturnType());
                 }
@@ -393,6 +390,12 @@ class PublicPropertyServiceTests {
                 locationContextResolver,
                 mock(InteractionEventRecorder.class)
         );
+    }
+
+    private PropertyCardProjection card(UUID listingId) {
+        PropertyCardProjection card = mock(PropertyCardProjection.class);
+        when(card.getId()).thenReturn(listingId);
+        return card;
     }
 
     private Listing listing(UUID listingId) {

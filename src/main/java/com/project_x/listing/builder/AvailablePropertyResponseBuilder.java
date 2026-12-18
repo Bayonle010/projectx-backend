@@ -3,6 +3,7 @@ package com.project_x.listing.builder;
 import com.project_x.adress.entity.Lga;
 import com.project_x.adress.entity.State;
 import com.project_x.listing.dto.response.ListingAmenityResponse;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.response.ListingWaterSourceResponse;
 import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
 import com.project_x.listing.dto.response.PublicPropertyImageResponse;
@@ -26,43 +27,37 @@ import java.util.Set;
 public class AvailablePropertyResponseBuilder {
 
     public AvailablePropertyResponse toResponse(
-            Listing listing,
-            String coverImageUrl
-    ) {
-        return toResponse(listing, coverImageUrl, null, null);
-    }
-
-    public AvailablePropertyResponse toResponse(
-            Listing listing,
+            PropertyCardProjection card,
             String coverImageUrl,
             Long distanceMeters,
             LocationMatchLevel locationMatchLevel
     ) {
-        PropertyType propertyType = listing.getPropertyType();
-        State state = listing.getState();
-        Lga lga = listing.getLga();
+        PublicPropertyOwnerResponse owner = card.getOwnerId() == null
+                ? null
+                : new PublicPropertyOwnerResponse(card.getOwnerId(), card.getOwnerFirstName(),
+                        card.getOwnerLastName(), card.getOwnerAvatar());
 
         return AvailablePropertyResponse.builder()
-                .id(listing.getId())
-                .friendlyId(listing.getFriendlyId())
-                .relationshipType(listing.getRelationshipType())
-                .propertyTypeId(propertyType == null ? null : propertyType.getId())
-                .propertyTypeName(propertyType == null ? null : propertyType.getName())
-                .bedroomCount(listing.getBedroomCount())
-                .bathroomCount(listing.getBathroomCount())
-                .toiletCount(listing.getToiletCount())
-                .stateId(state == null ? null : state.getId())
-                .stateName(state == null ? null : state.getName())
-                .lgaId(lga == null ? null : lga.getId())
-                .lgaName(lga == null ? null : lga.getName())
-                .neighbourhood(listing.getNeighbourhood())
-                .rentAmount(listing.getRentAmount())
-                .rentPaymentFrequency(listing.getRentPaymentFrequency())
+                .id(card.getId())
+                .friendlyId(card.getFriendlyId())
+                .relationshipType(card.getRelationshipType())
+                .propertyTypeId(card.getPropertyTypeId())
+                .propertyTypeName(card.getPropertyTypeName())
+                .bedroomCount(card.getBedroomCount())
+                .bathroomCount(card.getBathroomCount())
+                .toiletCount(card.getToiletCount())
+                .stateId(card.getStateId())
+                .stateName(card.getStateName())
+                .lgaId(card.getLgaId())
+                .lgaName(card.getLgaName())
+                .neighbourhood(card.getNeighbourhood())
+                .rentAmount(card.getRentAmount())
+                .rentPaymentFrequency(card.getRentPaymentFrequency())
                 .coverImageUrl(coverImageUrl)
                 .distanceMeters(distanceMeters)
                 .locationMatchLevel(locationMatchLevel)
-                .owner(toOwnerResponse(listing.getOwner()))
-                .createdAt(listing.getCreatedAt())
+                .owner(owner)
+                .createdAt(card.getCreatedAt())
                 .build();
     }
 

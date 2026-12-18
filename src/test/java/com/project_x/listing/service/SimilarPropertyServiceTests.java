@@ -4,10 +4,10 @@ import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.internal.SimilarPropertyFeatures;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.projection.SimilarPropertyFeaturesProjection;
 import com.project_x.listing.dto.request.SimilarPropertyRequest;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
-import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.enums.LocationMatchLevel;
 import com.project_x.listing.repository.ListingImageRepository;
@@ -86,8 +86,8 @@ class SimilarPropertyServiceTests {
         SimilarPropertyFeaturesProjection sourceProjection = projection(source);
         SimilarPropertyFeaturesProjection firstProjection = projection(first);
         SimilarPropertyFeaturesProjection secondProjection = projection(second);
-        Listing firstListing = Listing.builder().id(firstId).build();
-        Listing secondListing = Listing.builder().id(secondId).build();
+        PropertyCardProjection firstListing = card(firstId);
+        PropertyCardProjection secondListing = card(secondId);
         when(listingRepository.findSimilaritySourceFeatures(
                 sourceId,
                 ListingStatus.PUBLISHED
@@ -101,7 +101,7 @@ class SimilarPropertyServiceTests {
                 .thenReturn(List.of(secondProjection, firstProjection));
         when(listingRepository.findAmenityReferences(any()))
                 .thenReturn(List.of());
-        when(listingRepository.findByIdIn(any()))
+        when(listingRepository.findPropertyCardsByIdIn(any()))
                 .thenReturn(List.of(secondListing, firstListing));
         when(similarityScoreCalculator.calculate(source, first))
                 .thenReturn(90D);
@@ -140,7 +140,7 @@ class SimilarPropertyServiceTests {
         SimilarPropertyFeaturesProjection candidateProjection = projection(
                 candidate
         );
-        Listing candidateListing = Listing.builder().id(candidateId).build();
+        PropertyCardProjection candidateListing = card(candidateId);
         PropertyPreferenceProfile profile = PropertyPreferenceProfile.empty();
         when(listingRepository.findSimilaritySourceFeatures(
                 sourceId,
@@ -155,7 +155,7 @@ class SimilarPropertyServiceTests {
                 .thenReturn(List.of(candidateProjection));
         when(listingRepository.findAmenityReferences(any()))
                 .thenReturn(List.of());
-        when(listingRepository.findByIdIn(any()))
+        when(listingRepository.findPropertyCardsByIdIn(any()))
                 .thenReturn(List.of(candidateListing));
         when(preferenceProfileLoader.load(userId)).thenReturn(profile);
         when(similarityScoreCalculator.calculate(source, candidate))
@@ -197,6 +197,12 @@ class SimilarPropertyServiceTests {
 
         verify(similarPropertyRepository, never())
                 .findCandidateIds(any());
+    }
+
+    private PropertyCardProjection card(UUID id) {
+        PropertyCardProjection card = mock(PropertyCardProjection.class);
+        when(card.getId()).thenReturn(id);
+        return card;
     }
 
     private SimilarPropertyFeatures features(UUID id) {

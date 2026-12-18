@@ -7,10 +7,11 @@ import com.project_x.interaction.enums.InteractionType;
 import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.request.PropertySearchFilterRequest;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.response.AvailablePropertyDetailsResponse;
 import com.project_x.listing.dto.response.AvailablePropertyResponse;
 import com.project_x.listing.entity.Listing;
-import com.project_x.listing.entity.ListingImage;
+import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
@@ -18,7 +19,6 @@ import com.project_x.listing.repository.PublicPropertyLocationRepository;
 import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.PublicPropertyService;
 import com.project_x.listing.service.NearbyLocationContextResolver;
-import com.project_x.listing.specification.PublicPropertySpecification;
 import com.project_x.listing.validation.PropertySearchFilterValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -60,21 +60,10 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
                         filter.getPageSize()
                 );
 
-        if (hasLocationContext(filter)) {
-            return fetchByLocation(filter, pageable);
-        }
-
-        Page<Listing> listings = listingRepository.findAll(
-                    PublicPropertySpecification.matching(filter),
-                    pageable
-            );
-
-        Map<UUID, String> coverImageUrls = fetchCoverImageUrls(listings.getContent());
-
-        return listings.map(listing -> responseBuilder.toResponse(listing, coverImageUrls.get(listing.getId())));
+        return fetchCards(filter, pageable);
     }
 
-    private Page<AvailablePropertyResponse> fetchByLocation(
+    private Page<AvailablePropertyResponse> fetchCards(
             PropertySearchFilterRequest filter,
             Pageable pageable
     ) {
@@ -84,21 +73,20 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
                 .map(PropertySearchHit::listingId)
                 .toList();
 
-        Map<UUID, Listing> listingsById = listingIds.isEmpty()
+        Map<UUID, PropertyCardProjection> listingsById = listingIds.isEmpty()
                 ? Map.of()
-                : listingRepository.findByIdIn(listingIds).stream()
-                .collect(Collectors.toMap(Listing::getId, listing -> listing));
+                : listingRepository.findPropertyCardsByIdIn(listingIds).stream()
+                .collect(Collectors.toMap(PropertyCardProjection::getId, listing -> listing));
 
-        List<Listing> orderedListings = listingIds.stream()
-                .map(listingsById::get)
-                .filter(java.util.Objects::nonNull)
+        List<UUID> availableIds = listingIds.stream()
+                .filter(listingsById::containsKey)
                 .toList();
 
-        Map<UUID, String> coverImageUrls = fetchCoverImageUrls(orderedListings);
+        Map<UUID, String> coverImageUrls = fetchCoverImageUrls(availableIds);
 
         List<AvailablePropertyResponse> responses = hitPage.getContent().stream()
                 .map(hit -> {
-                    Listing listing = listingsById.get(hit.listingId());
+                    PropertyCardProjection listing = listingsById.get(hit.listingId());
                     if (listing == null) {
                         return null;
                     }
@@ -113,12 +101,6 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
                 .toList();
 
         return new PageImpl<>(responses, pageable, hitPage.getTotalElements());
-    }
-
-    private boolean hasLocationContext(PropertySearchFilterRequest filter) {
-        return filter.getNearLatitude() != null
-                || filter.getNearStateId() != null
-                || filter.getNearLgaId() != null;
     }
 
     private void resolveMissingLocationContext(
@@ -175,8 +157,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
     }
 
-    private Map<UUID, String> fetchCoverImageUrls(List<Listing> listings) {
-        List<UUID> listingIds = listings.stream().map(Listing::getId).toList();
+    private Map<UUID, String> fetchCoverImageUrls(List<UUID> listingIds) {
 
         if (listingIds.isEmpty()) {
             return Map.of();
@@ -185,8 +166,8 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
         return listingImageRepository.findByListing_IdInAndPosition(listingIds, COVER_IMAGE_POSITION)
                 .stream()
                 .collect(Collectors.toMap(
-                        image -> image.getListing().getId(),
-                        ListingImage::getUrl,
+                        PropertyCoverProjection::getListingId,
+                        PropertyCoverProjection::getUrl,
                         (first, ignored) -> first,
                         LinkedHashMap::new
                 ));

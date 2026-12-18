@@ -41,7 +41,7 @@ class InteractionOutboxPublisherTests {
         when(repository.lockNextPendingBatch(any(Instant.class), anyInt()))
                 .thenReturn(List.of(event));
 
-        publisher.publishPendingEvents();
+        InteractionOutboxPublisher.BatchResult result = publisher.publishPendingEvents();
 
         verify(rabbitPublisher).publish(
                 eq(InteractionRabbitTopology.EXCHANGE),
@@ -54,6 +54,7 @@ class InteractionOutboxPublisherTests {
         assertThat(event.getPublishedAt()).isNotNull();
         assertThat(event.getPublishAttempts()).isEqualTo(1);
         assertThat(event.getNextAttemptAt()).isNull();
+        assertThat(result.retryAt()).isNull();
     }
 
     @Test
@@ -71,12 +72,15 @@ class InteractionOutboxPublisherTests {
                         any(Map.class)
                 );
 
-        publisher.publishPendingEvents();
+        Instant beforeAttempt = Instant.now();
+        InteractionOutboxPublisher.BatchResult result = publisher.publishPendingEvents();
 
         assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(event.getPublishedAt()).isNull();
         assertThat(event.getPublishAttempts()).isEqualTo(1);
         assertThat(event.getNextAttemptAt()).isNotNull();
+        assertThat(result.retryAt()).isEqualTo(event.getNextAttemptAt());
+        assertThat(result.retryAt()).isAfterOrEqualTo(beforeAttempt.plusSeconds(1));
         assertThat(event.getLastError()).contains("Rabbit unavailable");
 
         // A later recovery scan can publish the same durable event ID.
@@ -88,6 +92,18 @@ class InteractionOutboxPublisherTests {
         assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.PUBLISHED);
         assertThat(event.getPublishAttempts()).isEqualTo(2);
         assertThat(event.getLastError()).isNull();
+    }
+
+    @Test
+    void returnsPersistedFutureRetryWhenNoEventsAreDue() {
+        Instant retryAt = Instant.now().plusSeconds(30);
+        when(repository.lockNextPendingBatch(any(Instant.class), anyInt())).thenReturn(List.of());
+        when(repository.findNextRetryAfter(any(Instant.class))).thenReturn(retryAt);
+
+        InteractionOutboxPublisher.BatchResult result = publisher.publishPendingEvents();
+
+        assertThat(result.hasMore()).isFalse();
+        assertThat(result.retryAt()).isEqualTo(retryAt);
     }
 
     private InteractionOutboxEvent pendingEvent() {

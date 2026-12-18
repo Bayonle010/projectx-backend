@@ -35,7 +35,7 @@ public class InteractionOutboxPublisher {
     }
 
     @Transactional
-    public boolean publishPendingEvents() {
+    public BatchResult publishPendingEvents() {
         Instant now = Instant.now();
         List<InteractionOutboxEvent> events =
                 outboxRepository.lockNextPendingBatch(now, batchSize);
@@ -45,12 +45,21 @@ public class InteractionOutboxPublisher {
                 // A broker outage normally affects the whole batch. Stop after
                 // the first failed confirmation so one polling cycle cannot
                 // hold a database transaction open for batchSize * timeout.
-                return false;
+                Instant nextRetry = outboxRepository.findNextRetryAfter(now);
+                if (nextRetry == null || event.getNextAttemptAt().isBefore(nextRetry)) {
+                    nextRetry = event.getNextAttemptAt();
+                }
+                return new BatchResult(false, nextRetry);
             }
         }
         // A full batch may mean more due events remain. Each batch commits
         // separately before the worker starts the next one.
-        return events.size() == batchSize;
+        if (events.size() == batchSize) {
+            return new BatchResult(true, null);
+        }
+        // Recover future retries persisted before a restart, including those
+        // which became due while this batch was being published.
+        return new BatchResult(false, outboxRepository.findNextRetryAfter(now));
     }
 
     private boolean publish(
@@ -74,7 +83,7 @@ public class InteractionOutboxPublisher {
             event.setLastError(null);
             return true;
         } catch (RuntimeException exception) {
-            event.setNextAttemptAt(attemptedAt.plusMillis(
+            event.setNextAttemptAt(Instant.now().plusMillis(
                     retryDelayMilliseconds(event.getPublishAttempts())
             ));
             event.setLastError(truncate(exception.getMessage()));
@@ -89,7 +98,7 @@ public class InteractionOutboxPublisher {
     }
 
     private long retryDelayMilliseconds(int attempts) {
-        int exponent = Math.min(Math.max(attempts - 1, 0), 8);
+        int exponent = Math.min(Math.max(attempts - 1, 0), 9);
         long delay = 1_000L * (1L << exponent);
         return Math.min(delay, MAX_RETRY_DELAY_MILLISECONDS);
     }
@@ -99,5 +108,8 @@ public class InteractionOutboxPublisher {
             return value;
         }
         return value.substring(0, MAX_ERROR_LENGTH);
+    }
+
+    public record BatchResult(boolean hasMore, Instant retryAt) {
     }
 }

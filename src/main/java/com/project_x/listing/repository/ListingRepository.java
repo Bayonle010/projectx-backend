@@ -2,6 +2,7 @@ package com.project_x.listing.repository;
 
 import com.project_x.coverage.projection.StateCoverageCountProjection;
 import com.project_x.listing.dto.projection.ListingAmenityReferenceProjection;
+import com.project_x.listing.dto.projection.PropertyCardProjection;
 import com.project_x.listing.dto.projection.SimilarPropertyFeaturesProjection;
 import com.project_x.listing.entity.Listing;
 import com.project_x.listing.enums.ListingStatus;
@@ -176,13 +177,12 @@ public interface ListingRepository
     @Query("SELECT listing FROM Listing listing WHERE listing.id = :id")
     Optional<Listing> findPreferenceSignalsById(@Param("id") UUID id);
 
-    @EntityGraph(attributePaths = {
-            "state",
-            "lga",
-            "owner",
-            "propertyType"
-    })
-    List<Listing> findByIdIn(List<UUID> ids);
+    @Query("SELECT " + PropertyCardQuery.FIELDS + " FROM Listing l "
+            + PropertyCardQuery.JOINS + " WHERE l.id IN :ids"
+            + " AND l.status = com.project_x.listing.enums.ListingStatus.PUBLISHED")
+    List<PropertyCardProjection> findPropertyCardsByIdIn(@Param("ids") List<UUID> ids);
+
+    boolean existsByIdAndStatus(UUID id, ListingStatus status);
 
     boolean existsByPropertyType_Id(UUID propertyTypeId);
 
