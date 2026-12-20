@@ -90,6 +90,7 @@ public class JwtFilter extends OncePerRequestFilter {
     private void authenticateRequest(HttpServletRequest request, String jwtToken)
     {
         Jwt jwt = jwtUtil.decodeJwt(jwtToken);
+        jwtUtil.requireAccessToken(jwt);
         String userEmail = jwt.getSubject();
 
         if (userEmail == null || userEmail.isBlank()) {

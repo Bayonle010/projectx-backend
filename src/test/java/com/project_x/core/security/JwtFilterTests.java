@@ -110,6 +110,55 @@ class JwtFilterTests {
         assertThat(chain.getRequest()).isNull();
     }
 
+    @Test
+    void rejectsRefreshTokenOnProtectedEndpoint()
+            throws Exception {
+        JwtFilter filter = filterWithDecodedToken(
+                Jwt.withTokenValue("refresh-token")
+                        .header("alg", "RS256")
+                        .subject("seeker@example.com")
+                        .claim("tokenType", "REFRESH")
+                        .claim("sessionVersion", 0L)
+                        .build()
+        );
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "GET",
+                "/api/v1/users/me"
+        );
+        request.addHeader("Authorization", "Bearer refresh-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(chain.getRequest()).isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    private JwtFilter filterWithDecodedToken(Jwt decodedToken) {
+        UserService userService = (UserService) Proxy.newProxyInstance(
+                UserService.class.getClassLoader(),
+                new Class<?>[]{UserService.class},
+                (proxy, method, arguments) -> {
+                    throw new AssertionError("User lookup must not happen for a non-access token");
+                }
+        );
+        JwtUtil jwtUtil = new JwtUtil(null, null) {
+            @Override
+            public Jwt decodeJwt(String token) {
+                return decodedToken;
+            }
+        };
+
+        return new JwtFilter(
+                userService,
+                jwtUtil,
+                new CustomUserDetailsServiceImpl(userService),
+                new CustomAuthEntryPoint(new ObjectMapper())
+        );
+    }
+
     private JwtFilter filterWithRejectingDecoder() {
         UserService userService = (UserService) Proxy.newProxyInstance(
                 UserService.class.getClassLoader(),
