@@ -63,4 +63,7 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
             @Param("beforeId") UUID beforeId,
             @Param("limit") int limit
     );
+
+    /** Messages in the conversation from the other participant that the viewer has not read. */
+    long countByConversation_IdAndSender_IdNotAndReadAtIsNull(UUID conversationId, UUID viewerId);
 }

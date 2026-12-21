@@ -13,6 +13,7 @@ public record ConversationResponse(
         ConversationParticipantResponse counterpart,
         ConversationListingResponse listing,
         ConversationLastMessageResponse lastMessage,
+        long unreadCount,
         Instant createdAt
 ) {
 }

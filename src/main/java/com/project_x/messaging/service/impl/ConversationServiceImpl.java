@@ -4,6 +4,9 @@ import com.project_x.adress.entity.Lga;
 import com.project_x.adress.entity.State;
 import com.project_x.core.exception.BadRequestException;
 import com.project_x.core.exception.ResourceNotFoundException;
+import com.project_x.core.paginationhelper.CursorPage;
+import com.project_x.core.paginationhelper.CursorPaginationAdapters;
+import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.entity.Listing;
@@ -15,9 +18,13 @@ import com.project_x.messaging.dto.response.ConversationLastMessageResponse;
 import com.project_x.messaging.dto.response.ConversationListingResponse;
 import com.project_x.messaging.dto.response.ConversationParticipantResponse;
 import com.project_x.messaging.dto.response.ConversationResponse;
+import com.project_x.messaging.dto.response.UnreadSummaryResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.enums.ConversationParticipantRole;
+import com.project_x.messaging.projection.InboxRowProjection;
+import com.project_x.messaging.projection.UnreadSummaryProjection;
 import com.project_x.messaging.repository.ConversationRepository;
+import com.project_x.messaging.repository.MessageRepository;
 import com.project_x.messaging.service.ConversationService;
 import com.project_x.messaging.service.StartConversationResult;
 import com.project_x.user.entity.User;
@@ -26,10 +33,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -37,7 +48,14 @@ public class ConversationServiceImpl implements ConversationService {
 
     private static final int COVER_IMAGE_POSITION = 0;
 
+    /** Sorts after every real row, so the first page needs no special query. */
+    private static final TimeIdCursor FIRST_PAGE = new TimeIdCursor(
+            Instant.parse("9999-12-31T23:59:59Z"),
+            UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff")
+    );
+
     private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
     private final ListingRepository listingRepository;
     private final ListingImageRepository listingImageRepository;
     private final UserService userService;
@@ -53,7 +71,8 @@ public class ConversationServiceImpl implements ConversationService {
         // An existing conversation stays reachable even if the listing was archived since.
         Optional<Conversation> existing = conversationRepository.findByListing_IdAndSeeker_Id(listingId, seeker.getId());
         if (existing.isPresent()) {
-            return new StartConversationResult(toResponse(existing.get(), seeker.getId()), false);
+            Conversation conversation = existing.get();
+            return new StartConversationResult(toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), false);
         }
 
         Listing listing = listingRepository
@@ -81,7 +100,8 @@ public class ConversationServiceImpl implements ConversationService {
                 .findByListing_IdAndSeeker_Id(listingId, seeker.getId())
                 .orElseThrow(() -> new IllegalStateException("Conversation could not be loaded"));
 
-        return new StartConversationResult(toResponse(conversation, seeker.getId()), inserted == 1);
+        return new StartConversationResult(
+                toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), inserted == 1);
     }
 
     @Override
@@ -97,7 +117,74 @@ public class ConversationServiceImpl implements ConversationService {
                 .findForParticipant(conversationId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
 
-        return toResponse(conversation, user.getId());
+        return toResponse(conversation, user.getId(), countUnread(conversation, user.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPage<ConversationResponse> fetchInbox(
+            String cursor,
+            Integer requestedLimit,
+            String search,
+            AuthenticationIdentity authenticationIdentity
+    ) {
+        User viewer = userService.fetchAuthenticatedUser(authenticationIdentity);
+        int limit = CursorPaginationAdapters.resolveLimit(requestedLimit);
+        TimeIdCursor position = (cursor == null || cursor.isBlank()) ? FIRST_PAGE : TimeIdCursor.decode(cursor);
+
+        List<InboxRowProjection> rows = conversationRepository.findInboxPage(
+                viewer.getId(),
+                position.timestamp(),
+                position.id(),
+                toSearchPattern(search),
+                CursorPaginationAdapters.fetchSize(limit)
+        );
+
+        Map<UUID, Conversation> conversations = conversationRepository
+                .findByIdIn(rows.stream().map(InboxRowProjection::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(Conversation::getId, Function.identity()));
+
+        return CursorPaginationAdapters.toPage(
+                rows,
+                limit,
+                row -> {
+                    Conversation conversation = conversations.get(row.getId());
+                    return new TimeIdCursor(conversation.getLastMessageAt(), conversation.getId()).encode();
+                },
+                row -> toResponse(conversations.get(row.getId()), viewer.getId(), row.getUnreadCount())
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UnreadSummaryResponse fetchUnreadSummary(AuthenticationIdentity authenticationIdentity) {
+        User viewer = userService.fetchAuthenticatedUser(authenticationIdentity);
+        UnreadSummaryProjection summary = conversationRepository.summariseUnread(viewer.getId());
+
+        return new UnreadSummaryResponse(
+                summary == null || summary.getUnreadMessages() == null ? 0 : summary.getUnreadMessages(),
+                summary == null || summary.getUnreadConversations() == null ? 0 : summary.getUnreadConversations()
+        );
+    }
+
+    /**
+     * Turns user input into a contains-match ILIKE pattern, escaping the
+     * wildcards so "50%" matches literally. Blank search matches everything.
+     */
+    public static String toSearchPattern(String search) {
+        if (search == null || search.isBlank()) {
+            return "";
+        }
+        String escaped = search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
+    }
+
+    private long countUnread(Conversation conversation, UUID viewerId) {
+        return messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(conversation.getId(), viewerId);
     }
 
     /**
@@ -144,7 +231,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .orElse(null);
     }
 
-    private ConversationResponse toResponse(Conversation conversation, UUID viewerId) {
+    private ConversationResponse toResponse(Conversation conversation, UUID viewerId, long unreadCount) {
         Listing listing = conversation.getListing();
         ConversationParticipantRole ownerRole = ownerRole(listing.getRelationshipType());
         boolean viewerIsSeeker = conversation.getSeeker().getId().equals(viewerId);
@@ -169,6 +256,7 @@ public class ConversationServiceImpl implements ConversationService {
                         .thumbnailUrl(conversation.getListingThumbnailSnapshot())
                         .build())
                 .lastMessage(toLastMessage(conversation, viewerId))
+                .unreadCount(unreadCount)
                 .createdAt(conversation.getCreatedAt())
                 .build();
     }

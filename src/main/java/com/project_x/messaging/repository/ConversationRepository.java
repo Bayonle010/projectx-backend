@@ -1,6 +1,8 @@
 package com.project_x.messaging.repository;
 
 import com.project_x.messaging.entity.Conversation;
+import com.project_x.messaging.projection.InboxRowProjection;
+import com.project_x.messaging.projection.UnreadSummaryProjection;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -8,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -73,4 +77,54 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             @Param("preview") String preview,
             @Param("sentAt") Instant sentAt
     );
+
+    /**
+     * One page of the viewer's inbox, newest activity first. Conversations
+     * without messages are left out, so an owner only sees a conversation once
+     * the seeker writes. Pass the cursor sentinels for the first page.
+     */
+    @Query(value = """
+            SELECT c.id AS "id",
+                   (SELECT COUNT(*) FROM messages m
+                    WHERE m.conversation_id = c.id
+                      AND m.sender_id <> :userId
+                      AND m.read_at IS NULL) AS "unreadCount"
+            FROM conversations c
+            JOIN users seeker ON seeker.id = c.seeker_id
+            JOIN users owner ON owner.id = c.owner_id
+            WHERE (c.seeker_id = :userId OR c.owner_id = :userId)
+              AND c.last_message_at IS NOT NULL
+              AND (c.last_message_at, c.id) < (:beforeAt, :beforeId)
+              AND (
+                    :searchPattern = ''
+                    OR c.listing_address_snapshot ILIKE :searchPattern ESCAPE '\\'
+                    OR (CASE WHEN c.seeker_id = :userId
+                             THEN CONCAT(owner.firstname, ' ', owner.lastname)
+                             ELSE CONCAT(seeker.firstname, ' ', seeker.lastname)
+                        END) ILIKE :searchPattern ESCAPE '\\'
+              )
+            ORDER BY c.last_message_at DESC, c.id DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<InboxRowProjection> findInboxPage(
+            @Param("userId") UUID userId,
+            @Param("beforeAt") Instant beforeAt,
+            @Param("beforeId") UUID beforeId,
+            @Param("searchPattern") String searchPattern,
+            @Param("limit") int limit
+    );
+
+    @EntityGraph(attributePaths = {"listing", "seeker", "owner"})
+    List<Conversation> findByIdIn(Collection<UUID> ids);
+
+    @Query(value = """
+            SELECT COUNT(*) AS "unreadMessages",
+                   COUNT(DISTINCT m.conversation_id) AS "unreadConversations"
+            FROM messages m
+            JOIN conversations c ON c.id = m.conversation_id
+            WHERE (c.seeker_id = :userId OR c.owner_id = :userId)
+              AND m.sender_id <> :userId
+              AND m.read_at IS NULL
+            """, nativeQuery = true)
+    UnreadSummaryProjection summariseUnread(@Param("userId") UUID userId);
 }
