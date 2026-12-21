@@ -11,6 +11,7 @@ import com.project_x.listing.enums.ListingRelationshipType;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
+import com.project_x.messaging.dto.response.ConversationLastMessageResponse;
 import com.project_x.messaging.dto.response.ConversationListingResponse;
 import com.project_x.messaging.dto.response.ConversationParticipantResponse;
 import com.project_x.messaging.dto.response.ConversationResponse;
@@ -167,7 +168,21 @@ public class ConversationServiceImpl implements ConversationService {
                         .address(conversation.getListingAddressSnapshot())
                         .thumbnailUrl(conversation.getListingThumbnailSnapshot())
                         .build())
+                .lastMessage(toLastMessage(conversation, viewerId))
                 .createdAt(conversation.getCreatedAt())
+                .build();
+    }
+
+    private static ConversationLastMessageResponse toLastMessage(Conversation conversation, UUID viewerId) {
+        if (conversation.getLastMessageId() == null) {
+            return null;
+        }
+        return ConversationLastMessageResponse.builder()
+                .id(conversation.getLastMessageId())
+                .senderId(conversation.getLastMessageSenderId())
+                .mine(viewerId.equals(conversation.getLastMessageSenderId()))
+                .preview(conversation.getLastMessagePreview())
+                .sentAt(conversation.getLastMessageAt())
                 .build();
     }
 

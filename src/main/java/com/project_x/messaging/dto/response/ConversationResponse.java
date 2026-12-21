@@ -12,6 +12,7 @@ public record ConversationResponse(
         ConversationParticipantRole myRole,
         ConversationParticipantResponse counterpart,
         ConversationListingResponse listing,
+        ConversationLastMessageResponse lastMessage,
         Instant createdAt
 ) {
 }

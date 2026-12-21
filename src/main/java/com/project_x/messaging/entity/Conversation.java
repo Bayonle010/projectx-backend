@@ -34,7 +34,9 @@ import java.util.UUID;
         uniqueConstraints = @UniqueConstraint(name = "uk_conversation_listing_seeker", columnNames = {"listing_id", "seeker_id"}),
         indexes = {
                 @Index(name = "idx_conversation_seeker", columnList = "seeker_id"),
-                @Index(name = "idx_conversation_owner", columnList = "owner_id")
+                @Index(name = "idx_conversation_owner", columnList = "owner_id"),
+                @Index(name = "idx_conversation_seeker_last_message", columnList = "seeker_id, last_message_at"),
+                @Index(name = "idx_conversation_owner_last_message", columnList = "owner_id, last_message_at")
         }
 )
 @Getter
@@ -71,4 +73,18 @@ public class Conversation {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /* Denormalised copy of the newest message, so the inbox needs no per-row lookup. */
+
+    @Column(name = "last_message_id")
+    private UUID lastMessageId;
+
+    @Column(name = "last_message_sender_id")
+    private UUID lastMessageSenderId;
+
+    @Column(name = "last_message_preview", length = 200)
+    private String lastMessagePreview;
+
+    @Column(name = "last_message_at")
+    private Instant lastMessageAt;
 }

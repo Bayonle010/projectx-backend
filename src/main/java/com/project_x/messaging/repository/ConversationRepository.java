@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -49,5 +50,27 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     Optional<Conversation> findForParticipant(
             @Param("conversationId") UUID conversationId,
             @Param("userId") UUID userId
+    );
+
+    /**
+     * Points the conversation at a new message unless a newer one is already
+     * recorded, so two near-simultaneous sends cannot leave an older preview.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE conversations
+            SET last_message_id = :messageId,
+                last_message_sender_id = :senderId,
+                last_message_preview = :preview,
+                last_message_at = :sentAt
+            WHERE id = :conversationId
+              AND (last_message_at IS NULL OR last_message_at <= :sentAt)
+            """, nativeQuery = true)
+    int updateLastMessage(
+            @Param("conversationId") UUID conversationId,
+            @Param("messageId") UUID messageId,
+            @Param("senderId") UUID senderId,
+            @Param("preview") String preview,
+            @Param("sentAt") Instant sentAt
     );
 }
