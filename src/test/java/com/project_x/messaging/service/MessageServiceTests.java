@@ -6,7 +6,9 @@ import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.paginationhelper.CursorPage;
 import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.messaging.dto.request.MessageReceiptRequest;
 import com.project_x.messaging.dto.request.SendMessageRequest;
+import com.project_x.messaging.dto.response.MessageReceiptResponse;
 import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.entity.Message;
@@ -175,6 +177,61 @@ class MessageServiceTests {
 
         assertThat(history.meta().limit()).isEqualTo(100);
         verify(messageRepository).findLatest(conversation.getId(), 101);
+    }
+
+    @Test
+    void markReadStampsOtherPersonsMessagesUpToTheGivenOne() {
+        Message upTo = message(conversation, owner, Instant.parse("2026-12-21T09:00:00Z"));
+        when(messageRepository.findByIdAndConversation_Id(upTo.getId(), conversation.getId())).thenReturn(Optional.of(upTo));
+        when(messageRepository.markReadUpTo(eq(conversation.getId()), eq(seeker.getId()), eq(upTo.getCreatedAt()), eq(upTo.getId()), any()))
+                .thenReturn(15);
+        when(messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(conversation.getId(), seeker.getId()))
+                .thenReturn(0L);
+
+        MessageReceiptResponse response = service.markRead(
+                conversation.getId(), new MessageReceiptRequest(upTo.getId()), seekerIdentity);
+
+        assertThat(response.status()).isEqualTo(MessageStatus.READ);
+        assertThat(response.updatedCount()).isEqualTo(15);
+        assertThat(response.unreadCount()).isZero();
+        assertThat(response.upToMessageId()).isEqualTo(upTo.getId());
+        verify(messageRepository, never()).markDeliveredUpTo(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void markDeliveredUsesDeliveredUpdate() {
+        Message upTo = message(conversation, owner, Instant.parse("2026-12-21T09:00:00Z"));
+        when(messageRepository.findByIdAndConversation_Id(upTo.getId(), conversation.getId())).thenReturn(Optional.of(upTo));
+        when(messageRepository.markDeliveredUpTo(any(), any(), any(), any(), any())).thenReturn(2);
+        when(messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(conversation.getId(), seeker.getId()))
+                .thenReturn(2L);
+
+        MessageReceiptResponse response = service.markDelivered(
+                conversation.getId(), new MessageReceiptRequest(upTo.getId()), seekerIdentity);
+
+        assertThat(response.status()).isEqualTo(MessageStatus.DELIVERED);
+        assertThat(response.unreadCount()).isEqualTo(2);
+        verify(messageRepository).markDeliveredUpTo(
+                eq(conversation.getId()), eq(seeker.getId()), eq(upTo.getCreatedAt()), eq(upTo.getId()), any());
+        verify(messageRepository, never()).markReadUpTo(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void receiptRejectsMessageFromAnotherConversation() {
+        UUID foreignMessage = UUID.randomUUID();
+        when(messageRepository.findByIdAndConversation_Id(foreignMessage, conversation.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markRead(conversation.getId(), new MessageReceiptRequest(foreignMessage), seekerIdentity))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void nonParticipantCannotSendReceipts() {
+        UUID unknownConversation = UUID.randomUUID();
+        when(conversationRepository.findForParticipant(unknownConversation, seeker.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markDelivered(unknownConversation, new MessageReceiptRequest(UUID.randomUUID()), seekerIdentity))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private static Message message(Conversation conversation, User sender, Instant createdAt) {

@@ -66,4 +66,51 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     /** Messages in the conversation from the other participant that the viewer has not read. */
     long countByConversation_IdAndSender_IdNotAndReadAtIsNull(UUID conversationId, UUID viewerId);
+
+    Optional<Message> findByIdAndConversation_Id(UUID id, UUID conversationId);
+
+    /**
+     * Marks every message the other participant sent, up to and including the
+     * given position, as delivered. Already-delivered rows are left alone so
+     * the first delivery time is kept.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE messages
+            SET delivered_at = :at
+            WHERE conversation_id = :conversationId
+              AND sender_id <> :viewerId
+              AND delivered_at IS NULL
+              AND (created_at, id) <= (:upToCreatedAt, :upToId)
+            """, nativeQuery = true)
+    int markDeliveredUpTo(
+            @Param("conversationId") UUID conversationId,
+            @Param("viewerId") UUID viewerId,
+            @Param("upToCreatedAt") Instant upToCreatedAt,
+            @Param("upToId") UUID upToId,
+            @Param("at") Instant at
+    );
+
+    /**
+     * Marks every message the other participant sent, up to and including the
+     * given position, as read. Reading implies delivery, so a missing
+     * delivered_at is filled in with the same time.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE messages
+            SET read_at = :at,
+                delivered_at = COALESCE(delivered_at, :at)
+            WHERE conversation_id = :conversationId
+              AND sender_id <> :viewerId
+              AND read_at IS NULL
+              AND (created_at, id) <= (:upToCreatedAt, :upToId)
+            """, nativeQuery = true)
+    int markReadUpTo(
+            @Param("conversationId") UUID conversationId,
+            @Param("viewerId") UUID viewerId,
+            @Param("upToCreatedAt") Instant upToCreatedAt,
+            @Param("upToId") UUID upToId,
+            @Param("at") Instant at
+    );
 }
