@@ -10,19 +10,14 @@ import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.dto.projection.PropertyCoverProjection;
 import com.project_x.listing.entity.Listing;
-import com.project_x.listing.enums.ListingRelationshipType;
 import com.project_x.listing.enums.ListingStatus;
 import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
-import com.project_x.messaging.dto.response.ConversationLastMessageResponse;
-import com.project_x.messaging.dto.response.ConversationListingResponse;
-import com.project_x.messaging.dto.response.ConversationParticipantResponse;
 import com.project_x.messaging.dto.response.ConversationResponse;
 import com.project_x.messaging.dto.response.UnreadSummaryResponse;
 import com.project_x.messaging.entity.Conversation;
-import com.project_x.messaging.enums.ConversationParticipantRole;
+import com.project_x.messaging.mapper.ConversationMapper;
 import com.project_x.messaging.projection.InboxRowProjection;
-import com.project_x.messaging.projection.UnreadSummaryProjection;
 import com.project_x.messaging.repository.ConversationRepository;
 import com.project_x.messaging.repository.MessageRepository;
 import com.project_x.messaging.service.ConversationService;
@@ -72,7 +67,7 @@ public class ConversationServiceImpl implements ConversationService {
         Optional<Conversation> existing = conversationRepository.findByListing_IdAndSeeker_Id(listingId, seeker.getId());
         if (existing.isPresent()) {
             Conversation conversation = existing.get();
-            return new StartConversationResult(toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), false);
+            return new StartConversationResult(ConversationMapper.toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), false);
         }
 
         Listing listing = listingRepository
@@ -101,7 +96,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .orElseThrow(() -> new IllegalStateException("Conversation could not be loaded"));
 
         return new StartConversationResult(
-                toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), inserted == 1);
+                ConversationMapper.toResponse(conversation, seeker.getId(), countUnread(conversation, seeker.getId())), inserted == 1);
     }
 
     @Override
@@ -117,7 +112,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .findForParticipant(conversationId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
 
-        return toResponse(conversation, user.getId(), countUnread(conversation, user.getId()));
+        return ConversationMapper.toResponse(conversation, user.getId(), countUnread(conversation, user.getId()));
     }
 
     @Override
@@ -152,7 +147,7 @@ public class ConversationServiceImpl implements ConversationService {
                     Conversation conversation = conversations.get(row.getId());
                     return new TimeIdCursor(conversation.getLastMessageAt(), conversation.getId()).encode();
                 },
-                row -> toResponse(conversations.get(row.getId()), viewer.getId(), row.getUnreadCount())
+                row -> ConversationMapper.toResponse(conversations.get(row.getId()), viewer.getId(), row.getUnreadCount())
         );
     }
 
@@ -160,12 +155,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional(readOnly = true)
     public UnreadSummaryResponse fetchUnreadSummary(AuthenticationIdentity authenticationIdentity) {
         User viewer = userService.fetchAuthenticatedUser(authenticationIdentity);
-        UnreadSummaryProjection summary = conversationRepository.summariseUnread(viewer.getId());
-
-        return new UnreadSummaryResponse(
-                summary == null || summary.getUnreadMessages() == null ? 0 : summary.getUnreadMessages(),
-                summary == null || summary.getUnreadConversations() == null ? 0 : summary.getUnreadConversations()
-        );
+        return UnreadSummaryResponse.from(conversationRepository.summariseUnread(viewer.getId()));
     }
 
     /**
@@ -229,54 +219,5 @@ public class ConversationServiceImpl implements ConversationService {
                 .map(PropertyCoverProjection::getUrl)
                 .findFirst()
                 .orElse(null);
-    }
-
-    private ConversationResponse toResponse(Conversation conversation, UUID viewerId, long unreadCount) {
-        Listing listing = conversation.getListing();
-        ConversationParticipantRole ownerRole = ownerRole(listing.getRelationshipType());
-        boolean viewerIsSeeker = conversation.getSeeker().getId().equals(viewerId);
-
-        User counterpart = viewerIsSeeker ? conversation.getOwner() : conversation.getSeeker();
-        ConversationParticipantRole counterpartRole = viewerIsSeeker ? ownerRole : ConversationParticipantRole.SEEKER;
-
-        return ConversationResponse.builder()
-                .id(conversation.getId())
-                .myRole(viewerIsSeeker ? ConversationParticipantRole.SEEKER : ownerRole)
-                .counterpart(ConversationParticipantResponse.builder()
-                        .id(counterpart.getId())
-                        .firstName(counterpart.getFirstname())
-                        .lastName(counterpart.getLastname())
-                        .avatar(counterpart.getAvatar())
-                        .role(counterpartRole)
-                        .build())
-                .listing(ConversationListingResponse.builder()
-                        .id(listing.getId())
-                        .friendlyId(listing.getFriendlyId())
-                        .address(conversation.getListingAddressSnapshot())
-                        .thumbnailUrl(conversation.getListingThumbnailSnapshot())
-                        .build())
-                .lastMessage(toLastMessage(conversation, viewerId))
-                .unreadCount(unreadCount)
-                .createdAt(conversation.getCreatedAt())
-                .build();
-    }
-
-    private static ConversationLastMessageResponse toLastMessage(Conversation conversation, UUID viewerId) {
-        if (conversation.getLastMessageId() == null) {
-            return null;
-        }
-        return ConversationLastMessageResponse.builder()
-                .id(conversation.getLastMessageId())
-                .senderId(conversation.getLastMessageSenderId())
-                .mine(viewerId.equals(conversation.getLastMessageSenderId()))
-                .preview(conversation.getLastMessagePreview())
-                .sentAt(conversation.getLastMessageAt())
-                .build();
-    }
-
-    private static ConversationParticipantRole ownerRole(ListingRelationshipType relationshipType) {
-        return relationshipType == ListingRelationshipType.AGENT
-                ? ConversationParticipantRole.AGENT
-                : ConversationParticipantRole.OWNER;
     }
 }

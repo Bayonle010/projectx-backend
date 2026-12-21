@@ -6,7 +6,7 @@ import lombok.Builder;
 import java.time.Instant;
 import java.util.UUID;
 
-@Builder
+@Builder(toBuilder = true)
 public record MessageResponse(
         UUID id,
         UUID conversationId,

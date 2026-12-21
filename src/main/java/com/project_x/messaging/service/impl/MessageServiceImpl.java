@@ -14,6 +14,7 @@ import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.entity.Message;
 import com.project_x.messaging.enums.MessageStatus;
+import com.project_x.messaging.event.MessagingEventPublisher;
 import com.project_x.messaging.repository.ConversationRepository;
 import com.project_x.messaging.repository.MessageRepository;
 import com.project_x.messaging.service.MessagePreview;
@@ -38,6 +39,7 @@ public class MessageServiceImpl implements MessageService {
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final UserService userService;
+    private final MessagingEventPublisher messagingEventPublisher;
 
     @Override
     @Transactional
@@ -82,6 +84,9 @@ public class MessageServiceImpl implements MessageService {
                 .status(MessageStatus.SENT)
                 .createdAt(sentAt)
                 .build();
+
+        // Retries above return early, so each message is pushed once.
+        messagingEventPublisher.messageCreated(response);
 
         return new SendMessageResult(response, true);
     }
@@ -162,7 +167,7 @@ public class MessageServiceImpl implements MessageService {
 
         long unreadCount = messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(conversation.getId(), viewer.getId());
 
-        return MessageReceiptResponse.builder()
+        MessageReceiptResponse receipt = MessageReceiptResponse.builder()
                 .conversationId(conversation.getId())
                 .upToMessageId(upTo.getId())
                 .status(status)
@@ -170,6 +175,10 @@ public class MessageServiceImpl implements MessageService {
                 .updatedCount(updated)
                 .unreadCount(unreadCount)
                 .build();
+
+        messagingEventPublisher.receiptsUpdated(conversation, viewer.getId(), receipt);
+
+        return receipt;
     }
 
     private Conversation findConversationForParticipant(UUID conversationId, UUID userId) {

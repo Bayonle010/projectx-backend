@@ -4,17 +4,26 @@ import com.project_x.core.exception.InvalidCredentialException;
 import com.project_x.core.security.AccessTokenValidator;
 import com.project_x.core.security.AccessTokenValidator.ValidatedAccessToken;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.messaging.dto.event.ReceiptEvent;
+import com.project_x.messaging.enums.MessageStatus;
+import com.project_x.messaging.event.MessagingDestinations;
+import com.project_x.messaging.event.MessagingPush;
+import com.project_x.messaging.event.MessagingPushEvent;
+import com.project_x.messaging.event.MessagingPushListener;
 import com.project_x.user.entity.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
+import org.springframework.boot.websocket.autoconfigure.servlet.WebSocketMessagingAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.converter.StringMessageConverter;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
@@ -28,6 +37,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import java.lang.reflect.Type;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -54,6 +64,9 @@ class WebSocketConnectionIntegrationTests {
 
     @Autowired
     SimpMessagingTemplate messagingTemplate;
+
+    @Autowired
+    MessagingPushListener pushListener;
 
     @Test
     void userReceivesMessagesSentToTheirOwnQueue() throws Exception {
@@ -87,6 +100,34 @@ class WebSocketConnectionIntegrationTests {
     }
 
     @Test
+    void messagingPushArrivesAsJsonWithIsoTimestamps() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(accessTokenValidator.validate("sender-token")).thenReturn(new ValidatedAccessToken(
+                User.builder().id(userId).build(),
+                AuthenticationIdentity.builder().id(userId.toString()).build(),
+                Instant.now().plusSeconds(3600)));
+
+        StompSession session = connect("sender-token").get(5, TimeUnit.SECONDS);
+        BlockingQueue<String> received = subscribe(session, "/user/queue/receipts");
+
+        UUID conversationId = UUID.randomUUID();
+        UUID upToMessageId = UUID.randomUUID();
+        pushListener.onPush(new MessagingPushEvent(List.of(new MessagingPush(
+                userId,
+                MessagingDestinations.RECEIPTS,
+                new ReceiptEvent(conversationId, upToMessageId, MessageStatus.READ, Instant.parse("2026-12-21T09:05:00.123456Z"))
+        ))));
+
+        String json = received.poll(5, TimeUnit.SECONDS);
+        assertThat(json)
+                .contains("\"conversationId\":\"" + conversationId + "\"")
+                .contains("\"upToMessageId\":\"" + upToMessageId + "\"")
+                .contains("\"status\":\"READ\"")
+                .contains("\"at\":\"2026-12-21T09:05:00.123456Z\"");
+        session.disconnect();
+    }
+
+    @Test
     void connectionWithRejectedTokenFails() {
         when(accessTokenValidator.validate("refresh-token")).thenThrow(new InvalidCredentialException("Token is not an access token"));
 
@@ -94,9 +135,32 @@ class WebSocketConnectionIntegrationTests {
                 .isInstanceOf(ExecutionException.class);
     }
 
+    private static BlockingQueue<String> subscribe(StompSession session, String destination) throws InterruptedException {
+        BlockingQueue<String> received = new LinkedBlockingQueue<>();
+        session.subscribe(destination, new StompFrameHandler() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return String.class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                received.add((String) payload);
+            }
+        });
+        Thread.sleep(300); // let the subscription register
+        return received;
+    }
+
     private CompletableFuture<StompSession> connect(String token) {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
-        client.setMessageConverter(new StringMessageConverter());
+        // Reads every frame as text, JSON included, so tests can check the exact wire format.
+        client.setMessageConverter(new StringMessageConverter() {
+            @Override
+            protected boolean supportsMimeType(MessageHeaders headers) {
+                return true;
+            }
+        });
         StompHeaders connectHeaders = new StompHeaders();
         connectHeaders.add("Authorization", "Bearer " + token);
         return client.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), connectHeaders,
@@ -107,9 +171,16 @@ class WebSocketConnectionIntegrationTests {
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration({
             TomcatServletWebServerAutoConfiguration.class,
-            DispatcherServletAutoConfiguration.class
+            DispatcherServletAutoConfiguration.class,
+            JacksonAutoConfiguration.class,
+            WebSocketMessagingAutoConfiguration.class
     })
-    @Import({WebSocketConfig.class, StompAuthChannelInterceptor.class, WebSocketSessionRegistry.class})
+    @Import({
+            WebSocketConfig.class,
+            StompAuthChannelInterceptor.class,
+            WebSocketSessionRegistry.class,
+            MessagingPushListener.class
+    })
     static class TestApplication {
     }
 }

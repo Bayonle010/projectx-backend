@@ -13,6 +13,7 @@ import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.entity.Message;
 import com.project_x.messaging.enums.MessageStatus;
+import com.project_x.messaging.event.MessagingEventPublisher;
 import com.project_x.messaging.repository.ConversationRepository;
 import com.project_x.messaging.repository.MessageRepository;
 import com.project_x.messaging.service.impl.MessageServiceImpl;
@@ -41,8 +42,10 @@ class MessageServiceTests {
     private final ConversationRepository conversationRepository = mock(ConversationRepository.class);
     private final MessageRepository messageRepository = mock(MessageRepository.class);
     private final UserService userService = mock(UserService.class);
+    private final MessagingEventPublisher messagingEventPublisher = mock(MessagingEventPublisher.class);
 
-    private final MessageServiceImpl service = new MessageServiceImpl(conversationRepository, messageRepository, userService);
+    private final MessageServiceImpl service = new MessageServiceImpl(
+            conversationRepository, messageRepository, userService, messagingEventPublisher);
 
     private final User seeker = User.builder().id(UUID.randomUUID()).firstname("Ada").lastname("Seeker").build();
     private final User owner = User.builder().id(UUID.randomUUID()).firstname("Tunde").lastname("Owner").build();
@@ -75,6 +78,7 @@ class MessageServiceTests {
         verify(conversationRepository).updateLastMessage(
                 eq(conversation.getId()), eq(result.message().id()), eq(seeker.getId()),
                 eq("Hello, when can I come for an inspection?"), eq(result.message().createdAt()));
+        verify(messagingEventPublisher).messageCreated(result.message());
     }
 
     @Test
@@ -90,6 +94,7 @@ class MessageServiceTests {
         assertThat(result.message().id()).isEqualTo(saved.getId());
         verify(messageRepository, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
         verify(conversationRepository, never()).updateLastMessage(any(), any(), any(), any(), any());
+        verify(messagingEventPublisher, never()).messageCreated(any());
     }
 
     @Test
@@ -105,6 +110,7 @@ class MessageServiceTests {
         assertThat(result.created()).isFalse();
         assertThat(result.message().id()).isEqualTo(saved.getId());
         verify(conversationRepository, never()).updateLastMessage(any(), any(), any(), any(), any());
+        verify(messagingEventPublisher, never()).messageCreated(any());
     }
 
     @Test
@@ -196,6 +202,7 @@ class MessageServiceTests {
         assertThat(response.unreadCount()).isZero();
         assertThat(response.upToMessageId()).isEqualTo(upTo.getId());
         verify(messageRepository, never()).markDeliveredUpTo(any(), any(), any(), any(), any());
+        verify(messagingEventPublisher).receiptsUpdated(conversation, seeker.getId(), response);
     }
 
     @Test
@@ -214,6 +221,7 @@ class MessageServiceTests {
         verify(messageRepository).markDeliveredUpTo(
                 eq(conversation.getId()), eq(seeker.getId()), eq(upTo.getCreatedAt()), eq(upTo.getId()), any());
         verify(messageRepository, never()).markReadUpTo(any(), any(), any(), any(), any());
+        verify(messagingEventPublisher).receiptsUpdated(conversation, seeker.getId(), response);
     }
 
     @Test
