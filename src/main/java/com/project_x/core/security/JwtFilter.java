@@ -2,9 +2,7 @@ package com.project_x.core.security;
 
 import com.project_x.core.exception.InvalidCredentialException;
 import com.project_x.core.exception.ResourceNotFoundException;
-import com.project_x.core.security.model.AuthenticationIdentity;
-import com.project_x.user.entity.User;
-import com.project_x.user.service.UserService;
+import com.project_x.core.security.AccessTokenValidator.ValidatedAccessToken;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,7 +14,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -30,19 +27,16 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 public class JwtFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtFilter.class);
 
-    private final UserService userService;
-    private final JwtUtil jwtUtil;
+    private final AccessTokenValidator accessTokenValidator;
     private final CustomUserDetailsServiceImpl userDetailsService;
     private final CustomAuthEntryPoint authenticationEntryPoint;
 
     public JwtFilter(
-            UserService userService,
-            JwtUtil jwtUtil,
+            AccessTokenValidator accessTokenValidator,
             CustomUserDetailsServiceImpl userDetailsService,
             CustomAuthEntryPoint authenticationEntryPoint
     ) {
-        this.userService = userService;
-        this.jwtUtil = jwtUtil;
+        this.accessTokenValidator = accessTokenValidator;
         this.userDetailsService = userDetailsService;
         this.authenticationEntryPoint = authenticationEntryPoint;
     }
@@ -89,27 +83,11 @@ public class JwtFilter extends OncePerRequestFilter {
 
     private void authenticateRequest(HttpServletRequest request, String jwtToken)
     {
-        Jwt jwt = jwtUtil.decodeJwt(jwtToken);
-        jwtUtil.requireAccessToken(jwt);
-        String userEmail = jwt.getSubject();
-
-        if (userEmail == null || userEmail.isBlank()) {
-            throw new InvalidCredentialException("Token does not identify a user");
-        }
+        // Same rules as the WebSocket CONNECT check: access token only, known user, current session.
+        ValidatedAccessToken validatedToken = accessTokenValidator.validate(jwtToken);
 
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
-
-            User user = userService.findUserByEmail(userEmail);
-
-            Number tokenSessionVersion = jwt.getClaim("sessionVersion");
-
-            if (tokenSessionVersion == null
-                    || tokenSessionVersion.longValue()
-                    != user.getSessionVersion()) {
-                throw new InvalidCredentialException("Token session is no longer valid");
-            }
-
-            UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
+            UserDetails userDetails = userDetailsService.loadUserByUsername(validatedToken.user().getEmail());
 
             UsernamePasswordAuthenticationToken authToken =
                     new UsernamePasswordAuthenticationToken(
@@ -120,8 +98,7 @@ public class JwtFilter extends OncePerRequestFilter {
             authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authToken);
 
-            AuthenticationIdentity authenticationIdentity = jwtUtil.initialiseAuthenticationIdentity(jwt);
-            request.setAttribute("AUTH_IDENTITY", authenticationIdentity);
+            request.setAttribute("AUTH_IDENTITY", validatedToken.identity());
         }
     }
 

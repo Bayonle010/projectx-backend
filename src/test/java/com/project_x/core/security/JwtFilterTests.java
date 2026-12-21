@@ -152,8 +152,7 @@ class JwtFilterTests {
         };
 
         return new JwtFilter(
-                userService,
-                jwtUtil,
+                new AccessTokenValidator(jwtUtil, userService),
                 new CustomUserDetailsServiceImpl(userService),
                 new CustomAuthEntryPoint(new ObjectMapper())
         );
@@ -173,8 +172,7 @@ class JwtFilterTests {
         };
 
         return new JwtFilter(
-                userService,
-                jwtUtil,
+                new AccessTokenValidator(jwtUtil, userService),
                 new CustomUserDetailsServiceImpl(userService),
                 new CustomAuthEntryPoint(new ObjectMapper())
         );
