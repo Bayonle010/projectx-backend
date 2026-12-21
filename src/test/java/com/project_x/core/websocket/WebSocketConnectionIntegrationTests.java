@@ -10,6 +10,12 @@ import com.project_x.messaging.event.MessagingDestinations;
 import com.project_x.messaging.event.MessagingPush;
 import com.project_x.messaging.event.MessagingPushEvent;
 import com.project_x.messaging.event.MessagingPushListener;
+import com.project_x.messaging.projection.ConversationParticipantsProjection;
+import com.project_x.messaging.repository.ConversationRepository;
+import com.project_x.messaging.typing.ConversationParticipantCache;
+import com.project_x.messaging.typing.TypingController;
+import com.project_x.messaging.typing.TypingService;
+import com.project_x.messaging.typing.TypingThrottle;
 import com.project_x.user.entity.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +44,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 import java.lang.reflect.Type;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -61,6 +68,9 @@ class WebSocketConnectionIntegrationTests {
 
     @MockitoBean
     AccessTokenValidator accessTokenValidator;
+
+    @MockitoBean
+    ConversationRepository conversationRepository;
 
     @Autowired
     SimpMessagingTemplate messagingTemplate;
@@ -128,11 +138,67 @@ class WebSocketConnectionIntegrationTests {
     }
 
     @Test
+    void typingIsRelayedToTheOtherParticipant() throws Exception {
+        UUID seekerId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        stubToken("seeker-token", seekerId);
+        stubToken("owner-token", ownerId);
+        when(conversationRepository.findParticipants(conversationId))
+                .thenReturn(Optional.of(participantsRow(seekerId, ownerId)));
+
+        StompSession owner = connect("owner-token").get(5, TimeUnit.SECONDS);
+        BlockingQueue<String> ownerReceived = subscribe(owner, "/user/queue/typing");
+        StompSession seeker = connect("seeker-token").get(5, TimeUnit.SECONDS);
+
+        StompHeaders headers = new StompHeaders();
+        headers.setDestination("/app/typing");
+        headers.setContentType(org.springframework.util.MimeTypeUtils.APPLICATION_JSON);
+        seeker.send(headers, "{\"conversationId\":\"" + conversationId + "\",\"typing\":true}");
+
+        assertThat(ownerReceived.poll(5, TimeUnit.SECONDS))
+                .contains("\"conversationId\":\"" + conversationId + "\"")
+                .contains("\"userId\":\"" + seekerId + "\"")
+                .contains("\"typing\":true");
+
+        // A second start within the throttle window is dropped.
+        seeker.send(headers, "{\"conversationId\":\"" + conversationId + "\",\"typing\":true}");
+        assertThat(ownerReceived.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        seeker.send(headers, "{\"conversationId\":\"" + conversationId + "\",\"typing\":false}");
+        assertThat(ownerReceived.poll(5, TimeUnit.SECONDS)).contains("\"typing\":false");
+
+        seeker.disconnect();
+        owner.disconnect();
+    }
+
+    @Test
     void connectionWithRejectedTokenFails() {
         when(accessTokenValidator.validate("refresh-token")).thenThrow(new InvalidCredentialException("Token is not an access token"));
 
         assertThatThrownBy(() -> connect("refresh-token").get(5, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class);
+    }
+
+    private static ConversationParticipantsProjection participantsRow(UUID seekerId, UUID ownerId) {
+        return new ConversationParticipantsProjection() {
+            @Override
+            public UUID getSeekerId() {
+                return seekerId;
+            }
+
+            @Override
+            public UUID getOwnerId() {
+                return ownerId;
+            }
+        };
+    }
+
+    private void stubToken(String token, UUID userId) {
+        when(accessTokenValidator.validate(token)).thenReturn(new ValidatedAccessToken(
+                User.builder().id(userId).build(),
+                AuthenticationIdentity.builder().id(userId.toString()).build(),
+                Instant.now().plusSeconds(3600)));
     }
 
     private static BlockingQueue<String> subscribe(StompSession session, String destination) throws InterruptedException {
@@ -179,7 +245,11 @@ class WebSocketConnectionIntegrationTests {
             WebSocketConfig.class,
             StompAuthChannelInterceptor.class,
             WebSocketSessionRegistry.class,
-            MessagingPushListener.class
+            MessagingPushListener.class,
+            TypingController.class,
+            TypingService.class,
+            ConversationParticipantCache.class,
+            TypingThrottle.class
     })
     static class TestApplication {
     }

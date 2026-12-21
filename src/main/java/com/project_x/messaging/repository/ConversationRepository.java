@@ -1,6 +1,7 @@
 package com.project_x.messaging.repository;
 
 import com.project_x.messaging.entity.Conversation;
+import com.project_x.messaging.projection.ConversationParticipantsProjection;
 import com.project_x.messaging.projection.InboxRowProjection;
 import com.project_x.messaging.projection.UnreadSummaryProjection;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -43,6 +44,14 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     @EntityGraph(attributePaths = {"listing", "seeker", "owner"})
     Optional<Conversation> findByListing_IdAndSeeker_Id(UUID listingId, UUID seekerId);
+
+    /** Just the two participant ids, for checks that do not need the conversation itself. */
+    @Query("""
+            SELECT c.seeker.id AS seekerId, c.owner.id AS ownerId
+            FROM Conversation c
+            WHERE c.id = :conversationId
+            """)
+    Optional<ConversationParticipantsProjection> findParticipants(@Param("conversationId") UUID conversationId);
 
     /** Loads a conversation only when the user is one of its two participants. */
     @EntityGraph(attributePaths = {"listing", "seeker", "owner"})

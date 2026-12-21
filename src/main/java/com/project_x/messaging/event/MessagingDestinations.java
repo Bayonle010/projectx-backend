@@ -10,6 +10,7 @@ public final class MessagingDestinations {
     public static final String MESSAGES = "/queue/messages";
     public static final String RECEIPTS = "/queue/receipts";
     public static final String UNREAD = "/queue/unread";
+    public static final String TYPING = "/queue/typing";
 
     private MessagingDestinations() {
     }
