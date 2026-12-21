@@ -37,8 +37,6 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     Optional<Message> findBySender_IdAndClientMessageId(UUID senderId, UUID clientMessageId);
 
-    Optional<Message> findByIdAndConversation_Id(UUID id, UUID conversationId);
-
     /** Newest messages first. */
     @Query(value = """
             SELECT * FROM messages

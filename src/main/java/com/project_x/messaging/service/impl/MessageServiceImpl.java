@@ -1,18 +1,18 @@
 package com.project_x.messaging.service.impl;
 
-import com.project_x.core.exception.BadRequestException;
 import com.project_x.core.exception.ConflictException;
 import com.project_x.core.exception.ResourceNotFoundException;
+import com.project_x.core.paginationhelper.CursorPage;
+import com.project_x.core.paginationhelper.CursorPaginationAdapters;
+import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.messaging.dto.request.SendMessageRequest;
-import com.project_x.messaging.dto.response.MessageHistoryMeta;
 import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.entity.Message;
 import com.project_x.messaging.enums.MessageStatus;
 import com.project_x.messaging.repository.ConversationRepository;
 import com.project_x.messaging.repository.MessageRepository;
-import com.project_x.messaging.service.MessageHistory;
 import com.project_x.messaging.service.MessagePreview;
 import com.project_x.messaging.service.MessageService;
 import com.project_x.messaging.service.SendMessageResult;
@@ -31,8 +31,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class MessageServiceImpl implements MessageService {
-
-    public static final int MAX_HISTORY_PAGE_SIZE = 100;
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -87,40 +85,33 @@ public class MessageServiceImpl implements MessageService {
 
     @Override
     @Transactional(readOnly = true)
-    public MessageHistory fetchHistory(
+    public CursorPage<MessageResponse> fetchHistory(
             UUID conversationId,
-            UUID before,
-            int limit,
+            String cursor,
+            Integer requestedLimit,
             AuthenticationIdentity authenticationIdentity
     ) {
-        if (limit < 1 || limit > MAX_HISTORY_PAGE_SIZE) {
-            throw new BadRequestException("limit must be between 1 and " + MAX_HISTORY_PAGE_SIZE);
-        }
-
         User viewer = userService.fetchAuthenticatedUser(authenticationIdentity);
         Conversation conversation = findConversationForParticipant(conversationId, viewer.getId());
 
-        // One extra row tells us whether an older page exists.
-        int fetchSize = limit + 1;
+        int limit = CursorPaginationAdapters.resolveLimit(requestedLimit);
+        int fetchSize = CursorPaginationAdapters.fetchSize(limit);
+
+        // The query is scoped to this conversation, so a tampered cursor only moves the start point.
         List<Message> rows;
-        if (before == null) {
+        if (cursor == null || cursor.isBlank()) {
             rows = messageRepository.findLatest(conversation.getId(), fetchSize);
         } else {
-            Message cursor = messageRepository
-                    .findByIdAndConversation_Id(before, conversation.getId())
-                    .orElseThrow(() -> new BadRequestException("before must be a message in this conversation"));
-            rows = messageRepository.findBefore(conversation.getId(), cursor.getCreatedAt(), cursor.getId(), fetchSize);
+            TimeIdCursor position = TimeIdCursor.decode(cursor);
+            rows = messageRepository.findBefore(conversation.getId(), position.timestamp(), position.id(), fetchSize);
         }
 
-        boolean hasMore = rows.size() > limit;
-        List<Message> page = hasMore ? rows.subList(0, limit) : rows;
-        UUID nextBefore = hasMore ? page.get(page.size() - 1).getId() : null;
-
-        List<MessageResponse> messages = page.stream()
-                .map(message -> toResponse(message, conversation.getId(), viewer.getId()))
-                .toList();
-
-        return new MessageHistory(messages, new MessageHistoryMeta(hasMore, nextBefore));
+        return CursorPaginationAdapters.toPage(
+                rows,
+                limit,
+                message -> new TimeIdCursor(message.getCreatedAt(), message.getId()).encode(),
+                message -> toResponse(message, conversation.getId(), viewer.getId())
+        );
     }
 
     private Conversation findConversationForParticipant(UUID conversationId, UUID userId) {

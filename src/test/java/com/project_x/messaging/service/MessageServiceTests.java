@@ -3,8 +3,11 @@ package com.project_x.messaging.service;
 import com.project_x.core.exception.BadRequestException;
 import com.project_x.core.exception.ConflictException;
 import com.project_x.core.exception.ResourceNotFoundException;
+import com.project_x.core.paginationhelper.CursorPage;
+import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.messaging.dto.request.SendMessageRequest;
+import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.entity.Conversation;
 import com.project_x.messaging.entity.Message;
 import com.project_x.messaging.enums.MessageStatus;
@@ -25,7 +28,6 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -133,46 +135,46 @@ class MessageServiceTests {
                 .toList();
         when(messageRepository.findLatest(conversation.getId(), 4)).thenReturn(rows);
 
-        MessageHistory history = service.fetchHistory(conversation.getId(), null, 3, seekerIdentity);
+        CursorPage<MessageResponse> history = service.fetchHistory(conversation.getId(), null, 3, seekerIdentity);
 
-        assertThat(history.messages()).hasSize(3);
-        assertThat(history.messages().get(0).mine()).isTrue();
-        assertThat(history.messages().get(1).mine()).isFalse();
+        assertThat(history.items()).hasSize(3);
+        assertThat(history.items().get(0).mine()).isTrue();
+        assertThat(history.items().get(1).mine()).isFalse();
         assertThat(history.meta().hasMore()).isTrue();
-        assertThat(history.meta().nextBefore()).isEqualTo(rows.get(2).getId());
+        TimeIdCursor next = TimeIdCursor.decode(history.meta().nextCursor());
+        assertThat(next.id()).isEqualTo(rows.get(2).getId());
+        assertThat(next.timestamp()).isEqualTo(rows.get(2).getCreatedAt());
     }
 
     @Test
-    void historyPagesFromCursorMessage() {
-        Message cursor = message(conversation, owner, Instant.parse("2026-12-21T09:00:00Z"));
+    void historyPagesFromCursorToken() {
+        Instant cursorTime = Instant.parse("2026-12-21T09:00:00Z");
+        UUID cursorId = UUID.randomUUID();
         Message older = message(conversation, seeker, Instant.parse("2026-12-21T08:00:00Z"));
-        when(messageRepository.findByIdAndConversation_Id(cursor.getId(), conversation.getId())).thenReturn(Optional.of(cursor));
-        when(messageRepository.findBefore(conversation.getId(), cursor.getCreatedAt(), cursor.getId(), 31))
-                .thenReturn(List.of(older));
+        when(messageRepository.findBefore(conversation.getId(), cursorTime, cursorId, 31)).thenReturn(List.of(older));
 
-        MessageHistory history = service.fetchHistory(conversation.getId(), cursor.getId(), 30, seekerIdentity);
+        CursorPage<MessageResponse> history = service.fetchHistory(
+                conversation.getId(), new TimeIdCursor(cursorTime, cursorId).encode(), 30, seekerIdentity);
 
-        assertThat(history.messages()).extracting("id").containsExactly(older.getId());
+        assertThat(history.items()).extracting("id").containsExactly(older.getId());
         assertThat(history.meta().hasMore()).isFalse();
-        assertThat(history.meta().nextBefore()).isNull();
+        assertThat(history.meta().nextCursor()).isNull();
     }
 
     @Test
-    void historyRejectsCursorFromAnotherConversation() {
-        UUID foreignMessage = UUID.randomUUID();
-        when(messageRepository.findByIdAndConversation_Id(foreignMessage, conversation.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.fetchHistory(conversation.getId(), foreignMessage, 30, seekerIdentity))
+    void historyRejectsMalformedCursor() {
+        assertThatThrownBy(() -> service.fetchHistory(conversation.getId(), "not-a-cursor", 30, seekerIdentity))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
-    void historyRejectsLimitOutsideRange() {
-        assertThatThrownBy(() -> service.fetchHistory(conversation.getId(), null, 0, seekerIdentity))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.fetchHistory(conversation.getId(), null, 101, seekerIdentity))
-                .isInstanceOf(BadRequestException.class);
-        verify(messageRepository, never()).findLatest(any(), anyInt());
+    void historyCapsOversizedLimit() {
+        when(messageRepository.findLatest(conversation.getId(), 101)).thenReturn(List.of());
+
+        CursorPage<MessageResponse> history = service.fetchHistory(conversation.getId(), null, 500, seekerIdentity);
+
+        assertThat(history.meta().limit()).isEqualTo(100);
+        verify(messageRepository).findLatest(conversation.getId(), 101);
     }
 
     private static Message message(Conversation conversation, User sender, Instant createdAt) {

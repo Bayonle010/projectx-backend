@@ -4,7 +4,8 @@ import com.project_x.core.response.ApiResponse;
 import com.project_x.core.response.ResponseUtil;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.messaging.dto.request.SendMessageRequest;
-import com.project_x.messaging.service.MessageHistory;
+import com.project_x.core.paginationhelper.CursorPage;
+import com.project_x.messaging.dto.response.MessageResponse;
 import com.project_x.messaging.service.MessageService;
 import com.project_x.messaging.service.SendMessageResult;
 import jakarta.validation.Valid;
@@ -49,22 +50,22 @@ public class MessageController {
         ));
     }
 
-    /** Newest first. Pass metadata.nextBefore as before to load older messages. */
+    /** Newest first. Pass metadata.nextCursor as cursor to load older messages. Limit defaults to 30, max 100. */
     @GetMapping
     public ResponseEntity<ApiResponse> fetchHistory(
             @PathVariable UUID conversationId,
-            @RequestParam(required = false) UUID before,
-            @RequestParam(defaultValue = "30") int limit,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit,
             @RequestAttribute("AUTH_IDENTITY")
             AuthenticationIdentity authenticationIdentity
     ) {
-        MessageHistory history = messageService.fetchHistory(conversationId, before, limit, authenticationIdentity);
+        CursorPage<MessageResponse> history = messageService.fetchHistory(conversationId, cursor, limit, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
                 HttpStatus.OK.value(),
                 "Messages fetched",
                 "Messages fetched successfully",
-                history.messages(),
+                history.items(),
                 history.meta()
         ));
     }
