@@ -54,7 +54,6 @@ spring:
     properties:
       mail:
         smtp:
-          from: ${MAIL_FROM}
           display-name: ${MAIL_DISPLAY_NAME:PROJECTX}
 
   devtools:
@@ -94,6 +93,14 @@ spring:
 app:
   base-url: ${APP_BASE_URL}
 
+  mail:
+    # From address per kind of email (see EmailSender). Every address must be
+    # on a domain verified in ZeptoMail.
+    senders:
+      transaction: ${MAIL_FROM_TRANSACTION:transaction@helloabodr.com}
+      notification: ${MAIL_FROM_NOTIFICATION:notifications@helloabodr.com}
+      support: ${MAIL_FROM_SUPPORT:support@helloabodr.com}
+
   jwt:
     # Base64-encoded X.509 public key and PKCS#8 private key. Configure these
     # in persistent environments so issued tokens survive app restarts.
@@ -125,13 +132,10 @@ app:
 
 
 zeptomail:
-  base-url: https://api.zeptomail.com/v1.1
+  base-url: https://cpaas.zoho.com/v1.1
   token: ${ZEPTOMAIL_TOKEN}
-  from:
-    address: ${MAIL_FROM}
-    name: Projectx
   # optional defaults
-  #  reply-to: support@project-x-house.space
+  #  reply-to: support@helloabodr.com
   include-text: true
 
 

@@ -20,10 +20,6 @@ public class EmailService {
     private final MessageTemplateFactory messageTemplateFactory;
     private final MailTransport mailTransport;
 
-    /** Sender used when a call site gives none: MAIL_FROM. */
-    @Value("${spring.mail.properties.mail.smtp.from}")
-    private String from;
-
     @Value("${spring.mail.properties.mail.smtp.display-name:PROJECTX}")
     private String fromDisplayName;
 
@@ -47,9 +43,9 @@ public class EmailService {
                 html = sendEmail.getMessageContentOrTemplateName();
             }
 
-            // Ensure a From address is set (sender field from a call site)
+            // MessagingHandler sets the From address from the email's EmailSender.
             if (sendEmail.getSender() == null || sendEmail.getSender().isBlank()) {
-                sendEmail.setSender(from);
+                throw new IllegalArgumentException("Email has no sender address");
             }
 
             // Optional: add display name to params if your API transport supports it

@@ -1,5 +1,6 @@
 package com.project_x.messaging.reminder;
 
+import com.project_x.notification.email.EmailSender;
 import com.project_x.notification.model.MessageType;
 import com.project_x.notification.model.Param;
 import com.project_x.notification.service.MessagingHandler;
@@ -44,7 +45,7 @@ public class MessageReminderMailer {
         // Already on a background consumer thread, so the email is sent synchronously.
         messagingHandler.sendEmailNotificationToQueue(
                 List.of(email.recipientEmail()), new ArrayList<>(), new ArrayList<>(),
-                MessageType.Template, TEMPLATE, subject, null, params, false);
+                MessageType.Template, TEMPLATE, subject, EmailSender.NOTIFICATION, params, false);
     }
 
     String conversationUrl(MessageReminderEmail email) {
