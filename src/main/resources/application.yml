@@ -128,7 +128,7 @@ zeptomail:
   base-url: https://api.zeptomail.com/v1.1
   token: ${ZEPTOMAIL_TOKEN}
   from:
-    address: noreply@project-x-house.space
+    address: ${MAIL_FROM}
     name: Projectx
   # optional defaults
   #  reply-to: support@project-x-house.space

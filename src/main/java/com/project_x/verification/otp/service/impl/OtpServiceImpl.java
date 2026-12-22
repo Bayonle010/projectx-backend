@@ -78,7 +78,7 @@ public class OtpServiceImpl implements OtpService {
 //
             messagingHandler
                     .sendEmailNotificationToQueue(List.of(formattedOtpMedium), new ArrayList<>(), new ArrayList<>(),
-                            MessageType.Text, "otp: " + numericOTP, emailSubject, "noreply@helloabodr.com", params, true);
+                            MessageType.Text, "otp: " + numericOTP, emailSubject, null, params, true);
         } catch (Exception e) {
             logger.error(e.getMessage());
         }

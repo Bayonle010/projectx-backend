@@ -20,14 +20,13 @@ public class EmailService {
     private final MessageTemplateFactory messageTemplateFactory;
     private final MailTransport mailTransport;
 
+    /** Sender used when a call site gives none: MAIL_FROM. */
     @Value("${spring.mail.properties.mail.smtp.from}")
     private String from;
 
     @Value("${spring.mail.properties.mail.smtp.display-name:PROJECTX}")
     private String fromDisplayName;
 
-    @Value("${spring.mail.from.default:noreply@project-x-house.space}")
-    private String defaultFrom;
 
     public EmailService(JavaMailSender mailSender, TemplateEngine templateEngine, MessageTemplateFactory messageTemplateFactory, MailTransport mailTransport) {
         this.mailSender = mailSender;
@@ -50,7 +49,7 @@ public class EmailService {
 
             // Ensure a From address is set (sender field from a call site)
             if (sendEmail.getSender() == null || sendEmail.getSender().isBlank()) {
-                sendEmail.setSender(defaultFrom);
+                sendEmail.setSender(from);
             }
 
             // Optional: add display name to params if your API transport supports it
