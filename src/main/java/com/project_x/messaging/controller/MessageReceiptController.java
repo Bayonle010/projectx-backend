@@ -41,7 +41,7 @@ public class MessageReceiptController {
         MessageReceiptResponse response = messageService.markDelivered(conversationId, request, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(), "Messages marked as delivered", "Delivery receipt recorded", response, null));
+                0, "Messages marked as delivered", "Delivery receipt recorded", response, null));
     }
 
     /** Call while the chat is open and the messages are on screen. */
@@ -55,6 +55,6 @@ public class MessageReceiptController {
         MessageReceiptResponse response = messageService.markRead(conversationId, request, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(), "Messages marked as read", "Read receipt recorded", response, null));
+                0, "Messages marked as read", "Read receipt recorded", response, null));
     }
 }
