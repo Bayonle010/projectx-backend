@@ -95,6 +95,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
                 .queryParam("oauth_error", true)
                 .queryParam("message", message)
                 .build()
+                .encode()
                 .toUriString();
 
         response.sendRedirect(redirectUrl);
