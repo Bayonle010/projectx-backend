@@ -1,5 +1,6 @@
 package com.project_x.messaging.reminder;
 
+import com.project_x.notification.email.EmailSender;
 import com.project_x.notification.model.MessageType;
 import com.project_x.notification.model.Param;
 import com.project_x.notification.service.MessagingHandler;
@@ -19,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -39,7 +39,7 @@ class MessageReminderMailerTests {
         ArgumentCaptor<List<Param>> params = ArgumentCaptor.forClass(List.class);
         verify(messagingHandler).sendEmailNotificationToQueue(
                 eq(List.of("tunde@example.com")), anyList(), anyList(), eq(MessageType.Template),
-                eq(MessageReminderMailer.TEMPLATE), eq("Ada sent you 3 messages on Projectx"), isNull(),
+                eq(MessageReminderMailer.TEMPLATE), eq("Ada sent you 3 messages on Projectx"), eq(EmailSender.NOTIFICATION),
                 params.capture(), eq(false));
         Map<String, String> values = params.getValue().stream().collect(Collectors.toMap(Param::getName, Param::getValue));
         assertThat(values)

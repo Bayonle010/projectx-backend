@@ -42,7 +42,7 @@ public class MessageController {
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
 
         return ResponseEntity.status(status).body(ResponseUtil.success(
-                status.value(),
+                0,
                 "Message sent",
                 result.created() ? "Message saved" : "Message was already saved",
                 result.message(),
@@ -66,7 +66,7 @@ public class MessageController {
         CursorPage<MessageResponse> history = messageService.fetchHistory(conversationId, cursor, limit, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(),
+                0,
                 "Messages fetched",
                 "Messages fetched successfully",
                 history.items(),

@@ -16,9 +16,6 @@ public class ZeptoApiMailTransport implements MailTransport{
 
     private final RestClient zeptoMailRestClient;
 
-    @Value("${zeptomail.from.address:noreply@project-x-house.space}")
-    private String defaultFrom;
-
     @Value("${zeptomail.include-text:true}")
     private boolean includeText;
 
@@ -30,8 +27,7 @@ public class ZeptoApiMailTransport implements MailTransport{
     @Override
     public void send(SendEmail email, String htmlBody) {
         // Build ZeptoMail payload
-        String from = (email.getSender() != null && !email.getSender().isBlank())
-                ? email.getSender() : defaultFrom;
+        String from = email.getSender();
 
         var toList = email.getRecipientsEmails().stream()
                 .map(addr -> Map.of("email_address", Map.of("address", addr)))

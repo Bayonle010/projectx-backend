@@ -1,6 +1,8 @@
 package com.project_x.notification.service.impl;
 
 import com.project_x.notification.email.AsyncEmailService;
+import com.project_x.notification.email.EmailSender;
+import com.project_x.notification.email.EmailSenderAddresses;
 import com.project_x.notification.email.EmailService;
 import com.project_x.notification.model.MessageType;
 import com.project_x.notification.model.Param;
@@ -14,14 +16,17 @@ import java.util.List;
 public class MessagingHandlerImpl implements MessagingHandler {
     private final EmailService emailService;
     private final AsyncEmailService asyncEmailService;
+    private final EmailSenderAddresses senderAddresses;
 
-    public MessagingHandlerImpl(EmailService emailService, AsyncEmailService asyncEmailService) {
+    public MessagingHandlerImpl(EmailService emailService, AsyncEmailService asyncEmailService,
+                                EmailSenderAddresses senderAddresses) {
         this.emailService = emailService;
         this.asyncEmailService = asyncEmailService;
+        this.senderAddresses = senderAddresses;
     }
 
     @Override
-    public void sendEmailNotificationToQueue(List<String> recipientsEmails, List<String> cc, List<String> bcc, MessageType messageType, String messageContentOrTemplateFile, String subject, String sender, List<Param> params, boolean inAsyncThread) {
+    public void sendEmailNotificationToQueue(List<String> recipientsEmails, List<String> cc, List<String> bcc, MessageType messageType, String messageContentOrTemplateFile, String subject, EmailSender sender, List<Param> params, boolean inAsyncThread) {
         SendEmail sendEmail = new SendEmail();
         sendEmail.setRecipientsEmails(recipientsEmails);
         sendEmail.setCc(cc);
@@ -29,7 +34,7 @@ public class MessagingHandlerImpl implements MessagingHandler {
         sendEmail.setMessageType(messageType);
         sendEmail.setMessageContentOrTemplateName(messageContentOrTemplateFile);
         sendEmail.setSubject(subject);
-        sendEmail.setSender(sender);
+        sendEmail.setSender(senderAddresses.address(sender));
         sendEmail.setParams(params);
 
         if (inAsyncThread) {

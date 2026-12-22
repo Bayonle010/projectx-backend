@@ -42,7 +42,7 @@ public class ConversationController {
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
 
         return ResponseEntity.status(status).body(ResponseUtil.success(
-                status.value(),
+                0,
                 result.created() ? "Conversation started" : "Conversation fetched",
                 result.created() ? "A new conversation was started" : "Existing conversation returned",
                 result.conversation(),
@@ -66,7 +66,7 @@ public class ConversationController {
         CursorPage<ConversationResponse> inbox = conversationService.fetchInbox(cursor, limit, search, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(),
+                0,
                 "Conversations fetched",
                 "Conversations fetched successfully",
                 inbox.items(),
@@ -83,7 +83,7 @@ public class ConversationController {
         UnreadSummaryResponse response = conversationService.fetchUnreadSummary(authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(),
+                0,
                 "Unread count fetched",
                 "Unread count fetched successfully",
                 response,
@@ -100,7 +100,7 @@ public class ConversationController {
         ConversationResponse response = conversationService.fetch(conversationId, authenticationIdentity);
 
         return ResponseEntity.ok(ResponseUtil.success(
-                HttpStatus.OK.value(),
+                0,
                 "Conversation fetched",
                 "Conversation fetched successfully",
                 response,

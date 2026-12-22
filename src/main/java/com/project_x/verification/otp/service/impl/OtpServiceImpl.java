@@ -1,9 +1,7 @@
 package com.project_x.verification.otp.service.impl;
 
+import com.project_x.notification.email.EmailSender;
 import com.project_x.core.exception.BadRequestException;
-import com.project_x.core.exception.ResourceNotFoundException;
-import com.project_x.core.response.ApiResponse;
-import com.project_x.core.response.ResponseUtil;
 import com.project_x.core.util.NumberUtil;
 import com.project_x.notification.model.MessageType;
 import com.project_x.notification.model.Param;
@@ -78,7 +76,7 @@ public class OtpServiceImpl implements OtpService {
 //
             messagingHandler
                     .sendEmailNotificationToQueue(List.of(formattedOtpMedium), new ArrayList<>(), new ArrayList<>(),
-                            MessageType.Text, "otp: " + numericOTP, emailSubject, "noreply@helloabodr.com", params, true);
+                            MessageType.Text, "otp: " + numericOTP, emailSubject, EmailSender.TRANSACTION, params, true);
         } catch (Exception e) {
             logger.error(e.getMessage());
         }
