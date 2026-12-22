@@ -50,7 +50,11 @@ public class MessageController {
         ));
     }
 
-    /** Newest first. Pass metadata.nextCursor as cursor to load older messages. Limit defaults to 30, max 100. */
+    /**
+     * The latest messages, listed oldest to newest. Pass metadata.nextCursor
+     * as cursor to load the page of older messages before them. Limit
+     * defaults to 30, max 100.
+     */
     @GetMapping
     public ResponseEntity<ApiResponse> fetchHistory(
             @PathVariable UUID conversationId,

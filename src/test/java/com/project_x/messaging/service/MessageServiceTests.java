@@ -210,7 +210,7 @@ class MessageServiceTests {
     }
 
     @Test
-    void historyIncludesEachMessagesFiles() {
+    void historyListsPageOldestFirstWithEachMessagesFiles() {
         Message withFile = message(conversation, owner, Instant.parse("2026-12-21T09:00:00Z"));
         Message textOnly = message(conversation, seeker, Instant.parse("2026-12-21T08:59:00Z"));
         MessageAttachmentResponse file = file(image());
@@ -220,8 +220,9 @@ class MessageServiceTests {
 
         CursorPage<MessageResponse> history = service.fetchHistory(conversation.getId(), null, null, seekerIdentity);
 
-        assertThat(history.items().get(0).attachments()).containsExactly(file);
-        assertThat(history.items().get(1).attachments()).isEmpty();
+        assertThat(history.items()).extracting("id").containsExactly(textOnly.getId(), withFile.getId());
+        assertThat(history.items().get(0).attachments()).isEmpty();
+        assertThat(history.items().get(1).attachments()).containsExactly(file);
     }
 
     @Test
@@ -234,7 +235,8 @@ class MessageServiceTests {
 
         CursorPage<MessageResponse> history = service.fetchHistory(conversation.getId(), null, 3, seekerIdentity);
 
-        assertThat(history.items()).hasSize(3);
+        assertThat(history.items()).extracting("id")
+                .containsExactly(rows.get(2).getId(), rows.get(1).getId(), rows.get(0).getId());
         assertThat(history.items().get(0).mine()).isTrue();
         assertThat(history.items().get(1).mine()).isFalse();
         assertThat(history.meta().hasMore()).isTrue();

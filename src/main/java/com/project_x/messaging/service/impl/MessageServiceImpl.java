@@ -134,13 +134,16 @@ public class MessageServiceImpl implements MessageService {
         Map<UUID, List<MessageAttachmentResponse>> attachments =
                 attachmentService.load(rows.stream().map(Message::getId).toList());
 
-        return CursorPaginationAdapters.toPage(
+        CursorPage<MessageResponse> page = CursorPaginationAdapters.toPage(
                 rows,
                 limit,
                 message -> new TimeIdCursor(message.getCreatedAt(), message.getId()).encode(),
                 message -> toResponse(message, conversation.getId(), viewer.getId(),
                         attachments.getOrDefault(message.getId(), List.of()))
         );
+        // Rows are read newest first so each page steps back in time; within a
+        // page they are returned oldest to newest, the order a chat shows them.
+        return new CursorPage<>(page.items().reversed(), page.meta());
     }
 
     @Override
