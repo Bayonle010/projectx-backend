@@ -1,11 +1,11 @@
 package com.project_x.notification.service.impl;
 
+import com.project_x.notification.email.AsyncEmailService;
 import com.project_x.notification.email.EmailService;
 import com.project_x.notification.model.MessageType;
 import com.project_x.notification.model.Param;
 import com.project_x.notification.model.SendEmail;
 import com.project_x.notification.service.MessagingHandler;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -13,9 +13,11 @@ import java.util.List;
 @Service
 public class MessagingHandlerImpl implements MessagingHandler {
     private final EmailService emailService;
+    private final AsyncEmailService asyncEmailService;
 
-    public MessagingHandlerImpl(EmailService emailService) {
+    public MessagingHandlerImpl(EmailService emailService, AsyncEmailService asyncEmailService) {
         this.emailService = emailService;
+        this.asyncEmailService = asyncEmailService;
     }
 
     @Override
@@ -30,24 +32,12 @@ public class MessagingHandlerImpl implements MessagingHandler {
         sendEmail.setSender(sender);
         sendEmail.setParams(params);
 
-        if (inAsyncThread){
-            publishEmailToQueueAsync(sendEmail);
-        }else {
-            publishEmailToQueue(sendEmail);
+        if (inAsyncThread) {
+            // Returns at once; failures are logged, not thrown.
+            asyncEmailService.send(sendEmail);
+        } else {
+            // Waits for the send and throws if it fails.
+            emailService.sendEmailWithParamMap(sendEmail);
         }
-
-
-
     }
-
-    private void publishEmailToQueue(SendEmail sendEmail) {
-        emailService.sendEmailWithParamMap(sendEmail); // sync
-    }
-
-    @Async
-    private void publishEmailToQueueAsync(SendEmail sendEmail) {
-        emailService.sendEmailWithParamMap(sendEmail);
-    }
-
-
 }
