@@ -45,6 +45,51 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     @EntityGraph(attributePaths = {"listing", "seeker", "owner"})
     Optional<Conversation> findByListing_IdAndSeeker_Id(UUID listingId, UUID seekerId);
 
+    /**
+     * Records that the seeker is being emailed now, unless they were emailed
+     * after {@code cutoff}. Returns 1 when this caller may send the email, so
+     * two reminders handled at once still send only one.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE conversations
+            SET seeker_reminded_at = :now
+            WHERE id = :conversationId
+              AND (seeker_reminded_at IS NULL OR seeker_reminded_at <= :cutoff)
+            """, nativeQuery = true)
+    int claimSeekerReminder(
+            @Param("conversationId") UUID conversationId,
+            @Param("now") Instant now,
+            @Param("cutoff") Instant cutoff
+    );
+
+    /** Same as {@link #claimSeekerReminder} for the owner. */
+    @Modifying
+    @Query(value = """
+            UPDATE conversations
+            SET owner_reminded_at = :now
+            WHERE id = :conversationId
+              AND (owner_reminded_at IS NULL OR owner_reminded_at <= :cutoff)
+            """, nativeQuery = true)
+    int claimOwnerReminder(
+            @Param("conversationId") UUID conversationId,
+            @Param("now") Instant now,
+            @Param("cutoff") Instant cutoff
+    );
+
+    /** Undoes a claim whose email could not be sent, so a retry is not blocked for an hour. */
+    @Modifying
+    @Query(value = """
+            UPDATE conversations
+            SET seeker_reminded_at = CASE WHEN seeker_reminded_at = :claimedAt THEN NULL ELSE seeker_reminded_at END,
+                owner_reminded_at = CASE WHEN owner_reminded_at = :claimedAt THEN NULL ELSE owner_reminded_at END
+            WHERE id = :conversationId
+            """, nativeQuery = true)
+    int releaseReminder(
+            @Param("conversationId") UUID conversationId,
+            @Param("claimedAt") Instant claimedAt
+    );
+
     /** Just the two participant ids, for checks that do not need the conversation itself. */
     @Query("""
             SELECT c.seeker.id AS seekerId, c.owner.id AS ownerId

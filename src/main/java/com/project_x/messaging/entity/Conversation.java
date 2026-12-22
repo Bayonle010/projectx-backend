@@ -87,4 +87,12 @@ public class Conversation {
 
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
+
+    /** When the seeker was last emailed about unread messages here; at most one email an hour. */
+    @Column(name = "seeker_reminded_at")
+    private Instant seekerRemindedAt;
+
+    /** When the owner was last emailed about unread messages here; at most one email an hour. */
+    @Column(name = "owner_reminded_at")
+    private Instant ownerRemindedAt;
 }

@@ -1,6 +1,7 @@
 package com.project_x.messaging.repository;
 
 import com.project_x.messaging.entity.Message;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -68,6 +69,11 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     long countByConversation_IdAndSender_IdNotAndReadAtIsNull(UUID conversationId, UUID viewerId);
 
     Optional<Message> findByIdAndConversation_Id(UUID id, UUID conversationId);
+
+    /** A message with its sender and both participants, for the unread reminder. */
+    @EntityGraph(attributePaths = {"sender", "conversation", "conversation.seeker", "conversation.owner"})
+    @Query("SELECT m FROM Message m WHERE m.id = :id")
+    Optional<Message> findForReminder(@Param("id") UUID id);
 
     /**
      * Marks every message the other participant sent, up to and including the

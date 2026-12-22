@@ -33,8 +33,9 @@ public class MessagingEventPublisher {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * Tells both participants about a new message. Expects the message and the
-     * conversation's last-message fields to be saved already.
+     * Tells both participants about a new message and schedules its unread
+     * reminder. Expects the message and the conversation's last-message
+     * fields to be saved already.
      *
      * @param message the message as the sender sees it
      */
@@ -51,6 +52,8 @@ public class MessagingEventPublisher {
                 new MessagingPush(recipientId, MessagingDestinations.MESSAGES, newMessageFor(conversation, recipientView, recipientId)),
                 new MessagingPush(senderId, MessagingDestinations.MESSAGES, newMessageFor(conversation, message, senderId))
         )));
+        // Starts the 15-minute unread email reminder once the send commits.
+        eventPublisher.publishEvent(new MessageSentEvent(message.id()));
     }
 
     /**

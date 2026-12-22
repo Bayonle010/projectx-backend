@@ -86,6 +86,8 @@ class MessagingEventPublisherTests {
         assertThat(ownerPayload.conversation().counterpart().id()).isEqualTo(seeker.getId());
         assertThat(ownerPayload.totalUnread()).isEqualTo(new UnreadSummaryResponse(7, 2));
 
+        assertThat(captureEvents()).contains(new MessageSentEvent(sent.id()));
+
         MessagingPush toSeeker = event.pushes().get(1);
         assertThat(toSeeker.userId()).isEqualTo(seeker.getId());
         NewMessageEvent seekerPayload = (NewMessageEvent) toSeeker.payload();
@@ -138,9 +140,19 @@ class MessagingEventPublisherTests {
     }
 
     private MessagingPushEvent capturePushEvent() {
+        return captureEvents().stream()
+                .filter(MessagingPushEvent.class::isInstance)
+                .map(MessagingPushEvent.class::cast)
+                .reduce((first, second) -> {
+                    throw new AssertionError("Expected one push event");
+                })
+                .orElseThrow();
+    }
+
+    private java.util.List<Object> captureEvents() {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(eventPublisher).publishEvent(captor.capture());
-        return (MessagingPushEvent) captor.getValue();
+        verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(captor.capture());
+        return captor.getAllValues();
     }
 
     private MessageReceiptResponse receipt(MessageStatus status, int updated, long unread) {
