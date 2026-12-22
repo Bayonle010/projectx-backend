@@ -35,6 +35,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MediaAssetService {
     private static final int MAX_VIDEO_DURATION_SECONDS = 360;
+    private static final int MAX_FILE_NAME_LENGTH = 255;
     private static final Set<String> VIDEO_FORMATS = Set.of("mp4", "mov", "mpeg", "mpg", "webm");
     private static final Set<String> IMAGE_FORMATS = Set.of("jpg", "jpeg", "png", "webp");
     private static final Set<String> DOCUMENT_FORMATS = Set.of("pdf", "doc", "docx", "xls", "xlsx", "txt");
@@ -148,6 +149,7 @@ public class MediaAssetService {
         asset.setRequestFingerprint(requestFingerprint);
         asset.setKind(kind);
         asset.setStatus(MediaStatus.PENDING);
+        asset.setOriginalFileName(originalFileName(fileName));
         String safeFolder = "f-" + folder.replace("/", "/f-");
         asset.setPublicId("projectx/users/" + ownerId + "/" + kind.name().toLowerCase(Locale.ROOT)
                 + "/" + safeFolder + "/" + asset.getId() + extension);
@@ -228,6 +230,10 @@ public class MediaAssetService {
                 : asset.getOriginalUrl());
         if (asset.getKind() == MediaKind.VIDEO) {
             asset.setDurationSeconds(((Number) metadata.get("duration")).doubleValue());
+        }
+        if (asset.getKind() != MediaKind.DOCUMENT) {
+            asset.setWidth(positiveInteger(metadata.get("width")));
+            asset.setHeight(positiveInteger(metadata.get("height")));
         }
         asset.setStatus(MediaStatus.READY);
         return response(mediaAssetRepository.save(asset));
@@ -359,19 +365,33 @@ public class MediaAssetService {
         }
     }
 
+    private static Integer positiveInteger(Object value) {
+        return value instanceof Number number && number.intValue() > 0 ? number.intValue() : null;
+    }
+
+    private static String originalFileName(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        String trimmed = fileName.strip();
+        return trimmed.length() <= MAX_FILE_NAME_LENGTH ? trimmed : trimmed.substring(0, MAX_FILE_NAME_LENGTH);
+    }
+
     private long maximumBytes(MediaKind kind) {
         return kind == MediaKind.VIDEO ? maxVideoBytes : kind.maximumBytes();
     }
 
     private String documentExtension(String fileName) {
-        if (fileName == null) {
+        if (fileName == null || fileName.isBlank()) {
             throw new BadRequestException("Document fileName is required");
         }
-        int dot = fileName.lastIndexOf('.');
+        // Clients and browsers sometimes pad names, e.g. "lease.pdf ", which must still read as pdf.
+        String name = fileName.strip();
+        int dot = name.lastIndexOf('.');
         if (dot < 0) {
             throw new BadRequestException("Document file extension is required");
         }
-        String extension = fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String extension = name.substring(dot + 1).toLowerCase(Locale.ROOT);
         if (!DOCUMENT_FORMATS.contains(extension)) {
             throw new BadRequestException("Unsupported document format");
         }

@@ -9,8 +9,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -34,9 +36,21 @@ public class MediaAssetUsageService {
                         LinkedHashMap::new
                 ));
 
-        mediaAssetUsageRepository.saveAll(distinctAssets.values().stream()
-                .map(asset -> usage(asset, entityType, entityId, usageType))
-                .toList());
+        List<MediaAssetUsage> usages = new ArrayList<>();
+        for (MediaAsset asset : distinctAssets.values()) {
+            usages.add(usage(asset, entityType, entityId, usageType, usages.size()));
+        }
+        mediaAssetUsageRepository.saveAll(usages);
+    }
+
+    /** The usages of the given entities with their assets loaded, each entity's in position order. */
+    @Transactional(readOnly = true)
+    public List<MediaAssetUsage> findWithAssets(MediaEntityType entityType, Collection<UUID> entityIds,
+                                                MediaUsageType usageType) {
+        if (entityIds.isEmpty()) {
+            return List.of();
+        }
+        return mediaAssetUsageRepository.findWithAssets(entityType, entityIds, usageType);
     }
 
     @Transactional
@@ -56,13 +70,14 @@ public class MediaAssetUsageService {
     }
 
     private MediaAssetUsage usage(MediaAsset asset, MediaEntityType entityType,
-                                  UUID entityId, MediaUsageType usageType) {
+                                  UUID entityId, MediaUsageType usageType, int position) {
         MediaAssetUsage usage = new MediaAssetUsage();
         usage.setId(UUID.randomUUID());
         usage.setMediaAsset(asset);
         usage.setEntityType(entityType);
         usage.setEntityId(entityId);
         usage.setUsageType(usageType);
+        usage.setPosition(position);
         return usage;
     }
 }

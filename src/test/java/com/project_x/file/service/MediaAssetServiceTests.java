@@ -169,6 +169,37 @@ class MediaAssetServiceTests {
         assertEquals(100_000_000L, asset.getSizeBytes());
     }
 
+    @Test
+    void readyVideoRecordsItsSizeInPixels() {
+        MediaAsset asset = pendingVideo(UUID.randomUUID());
+        when(assets.findById(asset.getId())).thenReturn(Optional.of(asset));
+        Map<String, Object> metadata = new java.util.HashMap<>(videoMetadata(asset, 30, 1_000_000));
+        metadata.put("width", 1920);
+        metadata.put("height", 1080);
+
+        service.completeFromUploadResponse(asset.getOwnerId(), asset.getId(), metadata);
+
+        assertEquals(1920, asset.getWidth());
+        assertEquals(1080, asset.getHeight());
+    }
+
+    @Test
+    void reservationKeepsTheOriginalFileName() {
+        var reservation = service.reserve(UUID.randomUUID(), MediaKind.DOCUMENT, "messages",
+                "  Tenancy agreement.pdf", UUID.randomUUID(), "a".repeat(64));
+
+        assertEquals("Tenancy agreement.pdf", reservation.asset().getOriginalFileName());
+    }
+
+    @Test
+    void documentNameWithSurroundingSpacesKeepsItsExtension() {
+        var reservation = service.reserve(UUID.randomUUID(), MediaKind.DOCUMENT, "messages",
+                " lease.PDF  ", UUID.randomUUID(), "b".repeat(64));
+
+        assertTrue(reservation.asset().getPublicId().endsWith(".pdf"));
+        assertEquals("lease.PDF", reservation.asset().getOriginalFileName());
+    }
+
     private MediaAsset pendingVideo(UUID ownerId) {
         MediaAsset asset = new MediaAsset();
         asset.setId(UUID.randomUUID());

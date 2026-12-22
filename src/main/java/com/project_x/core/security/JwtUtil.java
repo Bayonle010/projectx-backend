@@ -29,6 +29,12 @@ public class JwtUtil {
 
     private static final String ISSUER = "project-x";
 
+    private static final String TOKEN_TYPE_CLAIM = "tokenType";
+
+    private static final String ACCESS_TOKEN_TYPE = "ACCESS";
+
+    private static final String REFRESH_TOKEN_TYPE = "REFRESH";
+
     private final JwtEncoder jwtEncoder;
     private final JwtDecoder jwtDecoder;
 
@@ -75,7 +81,7 @@ public class JwtUtil {
                 .claim("lastName", user.getLastname())
                 .claim("id", user.getId().toString())
                 .claim("userType", user.getUserType())
-                .claim("tokenType", "ACCESS")
+                .claim(TOKEN_TYPE_CLAIM, ACCESS_TOKEN_TYPE)
                 .claim("sessionVersion", user.getSessionVersion())
                 .build();
 
@@ -120,7 +126,7 @@ public class JwtUtil {
                 .claim("lastName", user.getLastname())
                 .claim("id", user.getId())
                 .claim("tokenId", tokenId)
-                .claim("tokenType", "REFRESH")
+                .claim(TOKEN_TYPE_CLAIM, REFRESH_TOKEN_TYPE)
                 .claim("sessionVersion", user.getSessionVersion())
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
@@ -136,6 +142,16 @@ public class JwtUtil {
             return jwtDecoder.decode(token);
         } catch (JwtException e) {
             throw new InvalidCredentialException("Invalid or expired token");
+        }
+    }
+
+    /**
+     * Rejects any token that is not an access token, such as a refresh token,
+     * so it cannot be used to call protected endpoints.
+     */
+    public void requireAccessToken(Jwt jwt) {
+        if (!ACCESS_TOKEN_TYPE.equals(jwt.getClaimAsString(TOKEN_TYPE_CLAIM))) {
+            throw new InvalidCredentialException("Token is not an access token");
         }
     }
 

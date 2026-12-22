@@ -55,6 +55,15 @@ public class MediaAsset {
     @Column(name = "duration_seconds")
     private Double durationSeconds;
 
+    /** The name the file had on the uploader's device, shown on document cards. */
+    @Column(name = "original_file_name")
+    private String originalFileName;
+
+    /** Pixel size, for images and videos, so clients can lay out before loading. */
+    private Integer width;
+
+    private Integer height;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;

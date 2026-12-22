@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>You have a new message</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f4f5f7;padding:24px 0;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="560" cellspacing="0" cellpadding="0"
+                   style="max-width:560px;width:100%;background-color:#ffffff;border-radius:8px;padding:32px;">
+                <tr>
+                    <td style="font-size:16px;line-height:24px;">
+                        <p style="margin:0 0 16px;">
+                            Hi<th:block th:if="${recipientName}" th:text="' ' + ${recipientName}"></th:block>,
+                        </p>
+                        <p style="margin:0 0 16px;">
+                            <strong th:text="${senderName} ?: 'Someone'">Ada</strong> sent you a message
+                            <span th:if="${listingAddress}">about <strong th:text="${listingAddress}">12 Herbert Macaulay Way, Yaba</strong></span>.
+                        </p>
+                        <p th:if="${preview}"
+                           style="margin:0 0 16px;padding:12px 16px;background-color:#f4f5f7;border-left:4px solid #2563eb;border-radius:4px;"
+                           th:text="${preview}">Is the flat still available?</p>
+                        <p th:if="${unreadSummary}" style="margin:0 0 16px;color:#52606d;">
+                            You have <span th:text="${unreadSummary}">3 unread messages</span> in this conversation.
+                        </p>
+                        <p style="margin:24px 0;" th:if="${conversationUrl}">
+                            <a th:href="${conversationUrl}" href="#"
+                               style="display:inline-block;background-color:#2563eb;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:bold;">
+                                Reply
+                            </a>
+                        </p>
+                        <p style="margin:0;font-size:13px;line-height:20px;color:#7b8794;">
+                            You received this because a message to you on Projectx has been unread for 15 minutes.
+                            We send at most one reminder an hour for each conversation.
+                        </p>
+                    </td>
+                </tr>
+            </table>
+            <p style="font-size:12px;color:#9aa5b1;margin:16px 0 0;">
+                &copy; <span th:text="${currentYear}">2026</span> Projectx
+            </p>
+        </td>
+    </tr>
+</table>
+</body>
+</html>
