@@ -6,6 +6,9 @@ import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.paginationhelper.CursorPage;
 import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
+import com.project_x.file.MediaKind;
+import com.project_x.file.entity.MediaAsset;
+import com.project_x.messaging.dto.response.MessageAttachmentResponse;
 import com.project_x.messaging.dto.request.MessageReceiptRequest;
 import com.project_x.messaging.dto.request.SendMessageRequest;
 import com.project_x.messaging.dto.response.MessageReceiptResponse;
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -43,9 +47,10 @@ class MessageServiceTests {
     private final MessageRepository messageRepository = mock(MessageRepository.class);
     private final UserService userService = mock(UserService.class);
     private final MessagingEventPublisher messagingEventPublisher = mock(MessagingEventPublisher.class);
+    private final MessageAttachmentService attachmentService = mock(MessageAttachmentService.class);
 
     private final MessageServiceImpl service = new MessageServiceImpl(
-            conversationRepository, messageRepository, userService, messagingEventPublisher);
+            conversationRepository, messageRepository, userService, messagingEventPublisher, attachmentService);
 
     private final User seeker = User.builder().id(UUID.randomUUID()).firstname("Ada").lastname("Seeker").build();
     private final User owner = User.builder().id(UUID.randomUUID()).firstname("Tunde").lastname("Owner").build();
@@ -67,7 +72,7 @@ class MessageServiceTests {
 
         SendMessageResult result = service.send(
                 conversation.getId(),
-                new SendMessageRequest(clientMessageId, "  Hello, when can I\n come for an inspection?  "),
+                new SendMessageRequest(clientMessageId, "  Hello, when can I\n come for an inspection?  ", List.of()),
                 seekerIdentity);
 
         assertThat(result.created()).isTrue();
@@ -88,7 +93,7 @@ class MessageServiceTests {
                 .thenReturn(Optional.of(saved));
 
         SendMessageResult result = service.send(
-                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello"), seekerIdentity);
+                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello", List.of()), seekerIdentity);
 
         assertThat(result.created()).isFalse();
         assertThat(result.message().id()).isEqualTo(saved.getId());
@@ -105,7 +110,7 @@ class MessageServiceTests {
         when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(0);
 
         SendMessageResult result = service.send(
-                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello"), seekerIdentity);
+                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello", List.of()), seekerIdentity);
 
         assertThat(result.created()).isFalse();
         assertThat(result.message().id()).isEqualTo(saved.getId());
@@ -121,7 +126,7 @@ class MessageServiceTests {
                 .thenReturn(Optional.of(saved));
 
         assertThatThrownBy(() -> service.send(
-                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello"), seekerIdentity))
+                conversation.getId(), new SendMessageRequest(saved.getClientMessageId(), "Hello", List.of()), seekerIdentity))
                 .isInstanceOf(ConflictException.class);
     }
 
@@ -131,8 +136,92 @@ class MessageServiceTests {
         when(conversationRepository.findForParticipant(unknownConversation, seeker.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.send(
-                unknownConversation, new SendMessageRequest(UUID.randomUUID(), "Hello"), seekerIdentity))
+                unknownConversation, new SendMessageRequest(UUID.randomUUID(), "Hello", List.of()), seekerIdentity))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void emptyMessageIsRejectedBeforeAnyLookup() {
+        assertThatThrownBy(() -> service.send(
+                conversation.getId(), new SendMessageRequest(UUID.randomUUID(), "   ", List.of()), seekerIdentity))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("text, at least one file, or both");
+        assertThatThrownBy(() -> service.send(
+                conversation.getId(), new SendMessageRequest(UUID.randomUUID(), null, null), seekerIdentity))
+                .isInstanceOf(BadRequestException.class);
+        verify(messageRepository, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void filesOnlyMessageIsSavedWithItsFilesInOrder() {
+        UUID clientMessageId = UUID.randomUUID();
+        MediaAsset first = image();
+        MediaAsset second = image();
+        List<UUID> mediaIds = List.of(first.getId(), second.getId());
+        when(messageRepository.findBySender_IdAndClientMessageId(seeker.getId(), clientMessageId)).thenReturn(Optional.empty());
+        when(attachmentService.requireAttachable(seeker.getId(), mediaIds)).thenReturn(List.of(first, second));
+        when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(attachmentService.attach(any(), eq(List.of(first, second)))).thenReturn(List.of(file(first), file(second)));
+
+        SendMessageResult result = service.send(
+                conversation.getId(), new SendMessageRequest(clientMessageId, null, mediaIds), seekerIdentity);
+
+        assertThat(result.message().body()).isNull();
+        assertThat(result.message().attachments()).extracting(MessageAttachmentResponse::mediaId)
+                .containsExactly(first.getId(), second.getId());
+        verify(messageRepository).insertIfAbsent(eq(result.message().id()), eq(conversation.getId()), eq(seeker.getId()),
+                eq(clientMessageId), eq(null), any());
+        verify(attachmentService).attach(result.message().id(), List.of(first, second));
+        verify(conversationRepository).updateLastMessage(
+                eq(conversation.getId()), eq(result.message().id()), eq(seeker.getId()), eq("2 photos"), any());
+    }
+
+    @Test
+    void textWithFilesUsesTheTextAsPreview() {
+        UUID clientMessageId = UUID.randomUUID();
+        MediaAsset photo = image();
+        when(messageRepository.findBySender_IdAndClientMessageId(seeker.getId(), clientMessageId)).thenReturn(Optional.empty());
+        when(attachmentService.requireAttachable(seeker.getId(), List.of(photo.getId()))).thenReturn(List.of(photo));
+        when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(attachmentService.attach(any(), eq(List.of(photo)))).thenReturn(List.of(file(photo)));
+
+        SendMessageResult result = service.send(
+                conversation.getId(), new SendMessageRequest(clientMessageId, "The kitchen", List.of(photo.getId())), seekerIdentity);
+
+        assertThat(result.message().body()).isEqualTo("The kitchen");
+        assertThat(result.message().attachments()).hasSize(1);
+        verify(conversationRepository).updateLastMessage(any(), any(), any(), eq("The kitchen"), any());
+    }
+
+    @Test
+    void retryReturnsTheSavedFilesWithoutCheckingThemAgain() {
+        Message saved = message(conversation, seeker, Instant.parse("2026-12-21T09:00:00Z"));
+        MessageAttachmentResponse file = file(image());
+        when(messageRepository.findBySender_IdAndClientMessageId(seeker.getId(), saved.getClientMessageId()))
+                .thenReturn(Optional.of(saved));
+        when(attachmentService.load(saved.getId())).thenReturn(List.of(file));
+
+        SendMessageResult result = service.send(conversation.getId(),
+                new SendMessageRequest(saved.getClientMessageId(), null, List.of(file.mediaId())), seekerIdentity);
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.message().attachments()).containsExactly(file);
+        verify(attachmentService, never()).requireAttachable(any(), any());
+    }
+
+    @Test
+    void historyIncludesEachMessagesFiles() {
+        Message withFile = message(conversation, owner, Instant.parse("2026-12-21T09:00:00Z"));
+        Message textOnly = message(conversation, seeker, Instant.parse("2026-12-21T08:59:00Z"));
+        MessageAttachmentResponse file = file(image());
+        when(messageRepository.findLatest(conversation.getId(), 31)).thenReturn(List.of(withFile, textOnly));
+        when(attachmentService.load(List.of(withFile.getId(), textOnly.getId())))
+                .thenReturn(Map.of(withFile.getId(), List.of(file)));
+
+        CursorPage<MessageResponse> history = service.fetchHistory(conversation.getId(), null, null, seekerIdentity);
+
+        assertThat(history.items().get(0).attachments()).containsExactly(file);
+        assertThat(history.items().get(1).attachments()).isEmpty();
     }
 
     @Test
@@ -240,6 +329,18 @@ class MessageServiceTests {
 
         assertThatThrownBy(() -> service.markDelivered(unknownConversation, new MessageReceiptRequest(UUID.randomUUID()), seekerIdentity))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private static MessageAttachmentResponse file(MediaAsset asset) {
+        return MessageAttachmentResponse.builder().mediaId(asset.getId()).kind(asset.getKind()).build();
+    }
+
+    private static MediaAsset image() {
+        MediaAsset asset = new MediaAsset();
+        asset.setId(UUID.randomUUID());
+        asset.setKind(MediaKind.IMAGE);
+        asset.setOriginalUrl("https://res.cloudinary.com/test/image/upload/" + asset.getId() + ".jpg");
+        return asset;
     }
 
     private static Message message(Conversation conversation, User sender, Instant createdAt) {

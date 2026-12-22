@@ -40,6 +40,9 @@ public class MediaAssetUsage {
     @Column(name = "usage_type", nullable = false, length = 40)
     private MediaUsageType usageType;
 
+    /** Order of the asset within this usage, starting at 0, such as files in a message. */
+    private Integer position;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

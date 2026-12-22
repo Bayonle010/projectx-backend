@@ -37,4 +37,25 @@ class MediaAssetUsageServiceTests {
         assertEquals(1, usages.getValue().size());
         assertEquals(image.getId(), usages.getValue().getFirst().getMediaAsset().getId());
     }
+
+    @Test
+    void replaceNumbersAssetsInTheOrderGiven() {
+        MediaAssetUsageRepository repository = mock(MediaAssetUsageRepository.class);
+        MediaAssetUsageService service = new MediaAssetUsageService(repository);
+        MediaAsset first = new MediaAsset();
+        first.setId(UUID.randomUUID());
+        MediaAsset second = new MediaAsset();
+        second.setId(UUID.randomUUID());
+
+        service.replace(MediaEntityType.MESSAGE, UUID.randomUUID(), MediaUsageType.MESSAGE_ATTACHMENT,
+                List.of(second, first));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<MediaAssetUsage>> usages = ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(repository).saveAll(usages.capture());
+        assertEquals(second.getId(), usages.getValue().get(0).getMediaAsset().getId());
+        assertEquals(0, usages.getValue().get(0).getPosition());
+        assertEquals(first.getId(), usages.getValue().get(1).getMediaAsset().getId());
+        assertEquals(1, usages.getValue().get(1).getPosition());
+    }
 }
