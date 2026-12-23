@@ -8,6 +8,9 @@ import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.file.MediaKind;
 import com.project_x.file.entity.MediaAsset;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
+import com.project_x.listing.entity.Listing;
 import com.project_x.messaging.dto.response.MessageAttachmentResponse;
 import com.project_x.messaging.dto.request.MessageReceiptRequest;
 import com.project_x.messaging.dto.request.SendMessageRequest;
@@ -48,14 +51,17 @@ class MessageServiceTests {
     private final UserService userService = mock(UserService.class);
     private final MessagingEventPublisher messagingEventPublisher = mock(MessagingEventPublisher.class);
     private final MessageAttachmentService attachmentService = mock(MessageAttachmentService.class);
+    private final InteractionEventRecorder interactionEventRecorder = mock(InteractionEventRecorder.class);
 
     private final MessageServiceImpl service = new MessageServiceImpl(
-            conversationRepository, messageRepository, userService, messagingEventPublisher, attachmentService);
+            conversationRepository, messageRepository, userService, messagingEventPublisher, attachmentService,
+            interactionEventRecorder);
 
     private final User seeker = User.builder().id(UUID.randomUUID()).firstname("Ada").lastname("Seeker").build();
     private final User owner = User.builder().id(UUID.randomUUID()).firstname("Tunde").lastname("Owner").build();
     private final AuthenticationIdentity seekerIdentity = AuthenticationIdentity.builder().id(seeker.getId().toString()).build();
-    private final Conversation conversation = Conversation.builder().id(UUID.randomUUID()).seeker(seeker).owner(owner).build();
+    private final Listing listing = Listing.builder().id(UUID.randomUUID()).build();
+    private final Conversation conversation = Conversation.builder().id(UUID.randomUUID()).listing(listing).seeker(seeker).owner(owner).build();
 
     @BeforeEach
     void stubParticipant() {
@@ -87,6 +93,38 @@ class MessageServiceTests {
     }
 
     @Test
+    void firstSeekerMessageRecordsContactOwner() {
+        when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1);
+
+        service.send(conversation.getId(), new SendMessageRequest(UUID.randomUUID(), "Hello", List.of()), seekerIdentity);
+
+        verify(interactionEventRecorder).record(seeker.getId(), listing.getId(), InteractionType.CONTACT_OWNER);
+    }
+
+    @Test
+    void laterSeekerMessagesDoNotRecordContactOwnerAgain() {
+        when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(messageRepository.existsByConversation_IdAndSender_IdAndIdNot(eq(conversation.getId()), eq(seeker.getId()), any()))
+                .thenReturn(true);
+
+        service.send(conversation.getId(), new SendMessageRequest(UUID.randomUUID(), "Any update?", List.of()), seekerIdentity);
+
+        verify(interactionEventRecorder, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void ownerReplyDoesNotRecordContactOwner() {
+        AuthenticationIdentity ownerIdentity = AuthenticationIdentity.builder().id(owner.getId().toString()).build();
+        when(userService.fetchAuthenticatedUser(ownerIdentity)).thenReturn(owner);
+        when(conversationRepository.findForParticipant(conversation.getId(), owner.getId())).thenReturn(Optional.of(conversation));
+        when(messageRepository.insertIfAbsent(any(), any(), any(), any(), any(), any())).thenReturn(1);
+
+        service.send(conversation.getId(), new SendMessageRequest(UUID.randomUUID(), "Yes, it is available", List.of()), ownerIdentity);
+
+        verify(interactionEventRecorder, never()).record(any(), any(), any());
+    }
+
+    @Test
     void retryReturnsSavedMessageWithoutSavingAgain() {
         Message saved = message(conversation, seeker, Instant.parse("2026-12-21T09:00:00Z"));
         when(messageRepository.findBySender_IdAndClientMessageId(seeker.getId(), saved.getClientMessageId()))
@@ -100,6 +138,7 @@ class MessageServiceTests {
         verify(messageRepository, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
         verify(conversationRepository, never()).updateLastMessage(any(), any(), any(), any(), any());
         verify(messagingEventPublisher, never()).messageCreated(any());
+        verify(interactionEventRecorder, never()).record(any(), any(), any());
     }
 
     @Test

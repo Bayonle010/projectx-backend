@@ -68,6 +68,9 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     /** Messages in the conversation from the other participant that the viewer has not read. */
     long countByConversation_IdAndSender_IdNotAndReadAtIsNull(UUID conversationId, UUID viewerId);
 
+    /** Whether this sender has any message in the conversation besides the given one. */
+    boolean existsByConversation_IdAndSender_IdAndIdNot(UUID conversationId, UUID senderId, UUID messageId);
+
     Optional<Message> findByIdAndConversation_Id(UUID id, UUID conversationId);
 
     /** A message with its sender and both participants, for the unread reminder. */

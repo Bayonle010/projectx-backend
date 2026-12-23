@@ -8,6 +8,8 @@ import com.project_x.core.paginationhelper.CursorPaginationAdapters;
 import com.project_x.core.paginationhelper.TimeIdCursor;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.file.entity.MediaAsset;
+import com.project_x.interaction.enums.InteractionType;
+import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.messaging.dto.request.MessageReceiptRequest;
 import com.project_x.messaging.dto.request.SendMessageRequest;
 import com.project_x.messaging.dto.response.MessageAttachmentResponse;
@@ -45,6 +47,7 @@ public class MessageServiceImpl implements MessageService {
     private final UserService userService;
     private final MessagingEventPublisher messagingEventPublisher;
     private final MessageAttachmentService attachmentService;
+    private final InteractionEventRecorder interactionEventRecorder;
 
     @Override
     @Transactional
@@ -89,6 +92,7 @@ public class MessageServiceImpl implements MessageService {
 
         conversationRepository.updateLastMessage(
                 conversation.getId(), messageId, sender.getId(), MessagePreview.of(body, attachments), sentAt);
+        recordFirstContact(conversation, sender.getId(), messageId);
 
         MessageResponse response = MessageResponse.builder()
                 .id(messageId)
@@ -203,6 +207,19 @@ public class MessageServiceImpl implements MessageService {
         messagingEventPublisher.receiptsUpdated(conversation, viewer.getId(), receipt);
 
         return receipt;
+    }
+
+    /**
+     * Contacting the owner is a strong interest signal, so it counts once per
+     * conversation: on the seeker's first message, not on every message.
+     * Owner messages never count.
+     */
+    private void recordFirstContact(Conversation conversation, UUID senderId, UUID messageId) {
+        if (!conversation.getSeeker().getId().equals(senderId)
+                || messageRepository.existsByConversation_IdAndSender_IdAndIdNot(conversation.getId(), senderId, messageId)) {
+            return;
+        }
+        interactionEventRecorder.record(senderId, conversation.getListing().getId(), InteractionType.CONTACT_OWNER);
     }
 
     private Conversation findConversationForParticipant(UUID conversationId, UUID userId) {
