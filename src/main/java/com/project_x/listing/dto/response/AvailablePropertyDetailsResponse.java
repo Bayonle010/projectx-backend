@@ -51,6 +51,7 @@ public record AvailablePropertyDetailsResponse(
         String videoUrl,
         PublicPropertyOwnerResponse owner,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        boolean isBookmarked
 ) {
 }

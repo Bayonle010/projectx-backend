@@ -1,6 +1,7 @@
 package com.project_x.listing.service.impl;
 
 import com.project_x.core.exception.ResourceNotFoundException;
+import com.project_x.core.paginationhelper.PaginationAdapters;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.listing.builder.AvailablePropertyResponseBuilder;
 import com.project_x.listing.dto.internal.SimilarPropertyFeatures;
@@ -20,9 +21,12 @@ import com.project_x.listing.service.PropertyPreferenceProfileLoader;
 import com.project_x.listing.service.PropertyPreferenceScoreCalculator;
 import com.project_x.listing.service.PropertySimilarityScoreCalculator;
 import com.project_x.listing.service.SimilarPropertyService;
-import com.project_x.listing.config.SimilarPropertyRankingPolicy;
 import com.project_x.listing.validation.SimilarPropertyRequestValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -37,8 +41,8 @@ import java.util.stream.Collectors;
 
 /**
  * Orchestrates similar-property suggestions without hydrating every published
- * listing. It selects bounded IDs, scores lightweight features, keeps the best
- * eight, and fetches complete listing cards only for those winners.
+ * listing. It selects bounded IDs, ranks all of them by lightweight features,
+ * and fetches complete listing cards only for the requested page.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,35 +60,49 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
     private final PropertyPreferenceProfileLoader preferenceProfileLoader;
     private final PropertyPreferenceScoreCalculator preferenceScoreCalculator;
     private final CurrentLocationScoreCalculator locationScoreCalculator;
+    private final SavedPropertyRepository savedPropertyRepository;
 
     @Override
-    public List<AvailablePropertyResponse> fetchSimilarProperties(
+    public Page<AvailablePropertyResponse> fetchSimilarProperties(
             UUID propertyId,
-            SimilarPropertyRequest request
+            SimilarPropertyRequest request,
+            Long page,
+            Long pageSize
     ) {
-        return fetch(propertyId, request, null);
+        return fetch(propertyId, request, page, pageSize, null);
     }
 
     @Override
-    public List<AvailablePropertyResponse> fetchSimilarPropertiesForUser(
+    public Page<AvailablePropertyResponse> fetchSimilarPropertiesForUser(
             UUID propertyId,
             SimilarPropertyRequest request,
+            Long page,
+            Long pageSize,
             AuthenticationIdentity authenticationIdentity
     ) {
         return fetch(
                 propertyId,
                 request,
+                page,
+                pageSize,
                 UUID.fromString(authenticationIdentity.getId())
         );
     }
 
-    private List<AvailablePropertyResponse> fetch(
+    private Page<AvailablePropertyResponse> fetch(
             UUID propertyId,
             SimilarPropertyRequest request,
+            Long page,
+            Long pageSize,
             UUID userId
     ) {
         requestValidator.validate(request);
         resolveMissingLocationContext(request);
+        // Order comes from the ranking below, not from a database sort.
+        Pageable pageable = PaginationAdapters.createUnsortedPageRequest(
+                page,
+                pageSize
+        );
         SimilarPropertyFeatures source = listingRepository
                 .findSimilaritySourceFeatures(
                         propertyId,
@@ -99,7 +117,7 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                 propertyId
         );
         if (candidateIds.isEmpty()) {
-            return List.of();
+            return Page.empty(pageable);
         }
 
         List<SimilarPropertyFeatures> candidates = listingRepository
@@ -128,7 +146,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
         PropertyPreferenceProfile preferenceProfile =
                 preferenceProfileLoader.load(userId);
         // Personal and location boosts reorder but do not replace similarity.
-        List<RankedCandidate> rankedCandidates = enrichedCandidates.stream()
+        // Rank every candidate before slicing so pages run strongest to weakest.
+        List<RankedCandidate> pageCandidates = enrichedCandidates.stream()
                 .map(candidate -> rank(
                         enrichedSource,
                         candidate,
@@ -136,10 +155,15 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                         preferenceProfile
                 ))
                 .sorted(rankingComparator())
-                .limit(SimilarPropertyRankingPolicy.RESULT_LIMIT)
+                .skip(pageable.getOffset())
+                .limit(pageable.getPageSize())
                 .toList();
 
-        return buildResponses(rankedCandidates);
+        return new PageImpl<>(
+                buildResponses(pageCandidates, userId),
+                pageable,
+                candidates.size()
+        );
     }
 
     private RankedCandidate rank(
@@ -216,7 +240,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
     }
 
     private List<AvailablePropertyResponse> buildResponses(
-            List<RankedCandidate> rankedCandidates
+            List<RankedCandidate> rankedCandidates,
+            UUID userId
     ) {
         if (rankedCandidates.isEmpty()) {
             return List.of();
@@ -225,12 +250,16 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
         List<UUID> rankedIds = rankedCandidates.stream()
                 .map(candidate -> candidate.features().id())
                 .toList();
-        // Fetch only card fields after reducing the candidate pool to eight.
+        // Fetch only card fields for the listings on the requested page.
         Map<UUID, PropertyCardProjection> listingsById = listingRepository
                 .findPropertyCardsByIdIn(rankedIds)
                 .stream()
                 .collect(Collectors.toMap(PropertyCardProjection::getId, listing -> listing));
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(rankedIds);
+        // Guests have no bookmarks.
+        Set<UUID> bookmarkedIds = userId == null
+                ? Set.of()
+                : savedPropertyRepository.findBookmarkedListingIds(userId, rankedIds);
 
         return rankedCandidates.stream()
                 .filter(candidate -> listingsById.containsKey(
@@ -244,7 +273,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                             listing,
                             coverImageUrls.get(listing.getId()),
                             candidate.location().distanceMeters(),
-                            candidate.location().matchLevel()
+                            candidate.location().matchLevel(),
+                            bookmarkedIds.contains(listing.getId())
                     );
                 })
                 .toList();

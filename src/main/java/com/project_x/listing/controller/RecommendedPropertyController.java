@@ -19,10 +19,10 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/recommended-properties")
@@ -81,13 +81,17 @@ public class RecommendedPropertyController {
     public ResponseEntity<ApiResponse> fetchSimilarProperties(
             @PathVariable UUID propertyId,
             @ModelAttribute SimilarPropertyRequest request,
+            @RequestParam(defaultValue = "1") Long page,
+            @RequestParam(defaultValue = "20") Long pageSize,
             @RequestAttribute("AUTH_IDENTITY")
             AuthenticationIdentity authenticationIdentity
     ) {
-        List<AvailablePropertyResponse> response = similarPropertyService
+        Page<AvailablePropertyResponse> response = similarPropertyService
                 .fetchSimilarPropertiesForUser(
                         propertyId,
                         request,
+                        page,
+                        pageSize,
                         authenticationIdentity
                 );
 
@@ -95,8 +99,8 @@ public class RecommendedPropertyController {
                 0,
                 "Similar properties fetched",
                 "Personalized similar properties fetched successfully",
-                response,
-                null
+                response.getContent(),
+                PaginationAdapters.toMeta(response)
         ));
     }
 }

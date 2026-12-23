@@ -5,6 +5,7 @@ import com.cloudinary.Transformation;
 import com.cloudinary.utils.ObjectUtils;
 import com.project_x.core.exception.BadRequestException;
 import com.project_x.core.exception.ConflictException;
+import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.file.MediaKind;
 import com.project_x.file.MediaStatus;
@@ -277,7 +278,7 @@ public class MediaAssetService {
     @Transactional
     public void deleteOwned(UUID ownerId, String publicId, String resourceType) {
         MediaAsset asset = mediaAssetRepository.findByPublicIdAndOwnerId(publicId, ownerId)
-                .orElseThrow(() -> new BadRequestException("Media does not belong to this user"));
+                .orElseThrow(() -> new ResourceNotFoundException("File not found"));
         if (!asset.getKind().resourceType().equals(resourceType)) {
             throw new BadRequestException("Incorrect resource type");
         }

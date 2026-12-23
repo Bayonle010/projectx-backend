@@ -12,6 +12,7 @@ import com.project_x.interaction.enums.InteractionType;
 import com.project_x.interaction.service.InteractionEventRecorder;
 import com.project_x.savedproperty.dto.SavedPropertyResponse;
 import com.project_x.savedproperty.dto.SavedPropertyCardProjection;
+import com.project_x.savedproperty.entity.SavedProperty;
 import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import com.project_x.savedproperty.service.SavedPropertyService;
 import com.project_x.user.entity.User;
@@ -78,13 +79,12 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
     ) {
         User user = userService.fetchAuthenticatedUser(authenticationIdentity);
 
-        savedPropertyRepository.findByUser_IdAndListing_Id(
-                user.getId(),
-                propertyId
-        ).ifPresent(savedProperty -> {
-            savedPropertyRepository.delete(savedProperty);
-            interactionEventRecorder.record(user.getId(), propertyId, InteractionType.BOOKMARK_REMOVED);
-        });
+        SavedProperty savedProperty = savedPropertyRepository
+                .findByUser_IdAndListing_Id(user.getId(), propertyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bookmark not found"));
+
+        savedPropertyRepository.delete(savedProperty);
+        interactionEventRecorder.record(user.getId(), propertyId, InteractionType.BOOKMARK_REMOVED);
     }
 
     @Override
@@ -122,7 +122,7 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
                 .savedAt(savedProperty.getSavedAt())
                 .property(responseBuilder.toResponse(
                         savedProperty,
-                        coverImageUrl, null, null
+                        coverImageUrl, null, null, true
                 ))
                 .build();
     }

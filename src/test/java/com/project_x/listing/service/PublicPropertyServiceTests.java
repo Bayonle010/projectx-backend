@@ -24,6 +24,7 @@ import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.impl.PublicPropertyServiceImpl;
 import com.project_x.listing.validation.PropertySearchFilterValidator;
 import com.project_x.user.entity.User;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -144,6 +145,7 @@ class PublicPropertyServiceTests {
         assertThat(requestedId.get()).isEqualTo(listingId);
         assertThat(requestedStatus.get())
                 .isEqualTo(ListingStatus.PUBLISHED);
+        assertThat(result.isBookmarked()).isFalse();
         assertThat(result.exactAddressShared()).isFalse();
         assertThat(result.addressLine()).isNull();
         assertThat(result.landmark()).isNull();
@@ -388,7 +390,8 @@ class PublicPropertyServiceTests {
                 filterValidator,
                 locationRepository,
                 locationContextResolver,
-                mock(InteractionEventRecorder.class)
+                mock(InteractionEventRecorder.class),
+                mock(SavedPropertyRepository.class)
         );
     }
 

@@ -30,7 +30,8 @@ public class AvailablePropertyResponseBuilder {
             PropertyCardProjection card,
             String coverImageUrl,
             Long distanceMeters,
-            LocationMatchLevel locationMatchLevel
+            LocationMatchLevel locationMatchLevel,
+            boolean bookmarked
     ) {
         PublicPropertyOwnerResponse owner = card.getOwnerId() == null
                 ? null
@@ -58,10 +59,11 @@ public class AvailablePropertyResponseBuilder {
                 .locationMatchLevel(locationMatchLevel)
                 .owner(owner)
                 .createdAt(card.getCreatedAt())
+                .isBookmarked(bookmarked)
                 .build();
     }
 
-    public AvailablePropertyDetailsResponse toDetailsResponse(Listing listing) {
+    public AvailablePropertyDetailsResponse toDetailsResponse(Listing listing, boolean bookmarked) {
         PropertyType propertyType = listing.getPropertyType();
         State state = listing.getState();
         Lga lga = listing.getLga();
@@ -107,6 +109,7 @@ public class AvailablePropertyResponseBuilder {
                 .owner(toOwnerResponse(listing.getOwner()))
                 .createdAt(listing.getCreatedAt())
                 .updatedAt(listing.getUpdatedAt())
+                .isBookmarked(bookmarked)
                 .build();
     }
 

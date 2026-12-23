@@ -20,6 +20,7 @@ import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.PublicPropertyService;
 import com.project_x.listing.service.NearbyLocationContextResolver;
 import com.project_x.listing.validation.PropertySearchFilterValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -46,6 +47,7 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
     private final PublicPropertyLocationRepository locationRepository;
     private final NearbyLocationContextResolver locationContextResolver;
     private final InteractionEventRecorder interactionEventRecorder;
+    private final SavedPropertyRepository savedPropertyRepository;
 
     @Override
     public Page<AvailablePropertyResponse> fetchPublishedProperties(
@@ -94,7 +96,8 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
                             listing,
                             coverImageUrls.get(listing.getId()),
                             hit.distanceMeters(),
-                            hit.locationMatchLevel()
+                            hit.locationMatchLevel(),
+                            false // public route: no signed-in user
                     );
                 })
                 .filter(java.util.Objects::nonNull)
@@ -131,7 +134,8 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
     ) {
         Listing listing = fetchPublishedListing(propertyId);
 
-        return responseBuilder.toDetailsResponse(listing);
+        // Public route: no signed-in user, so nothing is bookmarked.
+        return responseBuilder.toDetailsResponse(listing, false);
     }
 
     @Override
@@ -142,13 +146,18 @@ public class PublicPropertyServiceImpl implements PublicPropertyService {
     ) {
         Listing listing = fetchPublishedListing(propertyId);
 
+        UUID userId = UUID.fromString(authenticationIdentity.getId());
+
         interactionEventRecorder.record(
-                UUID.fromString(authenticationIdentity.getId()),
+                userId,
                 listing.getId(),
                 InteractionType.VIEW_DETAILS
         );
 
-        return responseBuilder.toDetailsResponse(listing);
+        return responseBuilder.toDetailsResponse(
+                listing,
+                savedPropertyRepository.existsByUser_IdAndListing_Id(userId, listing.getId())
+        );
     }
 
     private Listing fetchPublishedListing(UUID propertyId) {

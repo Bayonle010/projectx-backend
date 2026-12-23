@@ -14,6 +14,7 @@ import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.NearbyLocationContextResolver;
 import com.project_x.listing.service.PersonalizedPropertyService;
 import com.project_x.listing.validation.PropertySearchFilterValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -39,6 +41,7 @@ public class PersonalizedPropertyServiceImpl
     private final AvailablePropertyResponseBuilder responseBuilder;
     private final PropertySearchFilterValidator filterValidator;
     private final NearbyLocationContextResolver locationContextResolver;
+    private final SavedPropertyRepository savedPropertyRepository;
 
     @Override
     public Page<AvailablePropertyResponse> fetchRecommendedProperties(PropertySearchFilterRequest filter, AuthenticationIdentity authenticationIdentity) {
@@ -50,10 +53,10 @@ public class PersonalizedPropertyServiceImpl
 
         Page<PropertySearchHit> hitPage = personalizedRepository.search(userId, filter, pageable);
 
-        return buildResponsePage(hitPage, pageable);
+        return buildResponsePage(userId, hitPage, pageable);
     }
 
-    private Page<AvailablePropertyResponse> buildResponsePage(Page<PropertySearchHit> hitPage, Pageable pageable) {
+    private Page<AvailablePropertyResponse> buildResponsePage(UUID userId, Page<PropertySearchHit> hitPage, Pageable pageable) {
         List<UUID> listingIds = hitPage.getContent().stream().map(PropertySearchHit::listingId).toList();
 
         Map<UUID, PropertyCardProjection> listingsById = listingIds.isEmpty()
@@ -65,6 +68,9 @@ public class PersonalizedPropertyServiceImpl
                 .filter(listingsById::containsKey)
                 .toList();
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(availableIds);
+        Set<UUID> bookmarkedIds = availableIds.isEmpty()
+                ? Set.of()
+                : savedPropertyRepository.findBookmarkedListingIds(userId, availableIds);
 
         List<AvailablePropertyResponse> responses = hitPage.getContent().stream()
                 .map(hit -> {
@@ -76,7 +82,8 @@ public class PersonalizedPropertyServiceImpl
                             listing,
                             coverImageUrls.get(listing.getId()),
                             hit.distanceMeters(),
-                            hit.locationMatchLevel()
+                            hit.locationMatchLevel(),
+                            bookmarkedIds.contains(listing.getId())
                     );
                 })
                 .filter(java.util.Objects::nonNull)
