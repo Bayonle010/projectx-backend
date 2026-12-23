@@ -18,12 +18,14 @@ import com.project_x.listing.validation.SimilarPropertyRequestValidator;
 import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -121,8 +123,8 @@ class SimilarPropertyServiceTests {
         when(imageRepository.findByListing_IdInAndPosition(any(), anyInt()))
                 .thenReturn(List.of());
 
-        List<AvailablePropertyResponse> result =
-                service.fetchSimilarProperties(sourceId, request);
+        Page<AvailablePropertyResponse> result =
+                service.fetchSimilarProperties(sourceId, request, 1L, 20L);
 
         assertThat(result)
                 .extracting(AvailablePropertyResponse::id)
@@ -183,15 +185,86 @@ class SimilarPropertyServiceTests {
         when(savedPropertyRepository.findBookmarkedListingIds(userId, List.of(candidateId)))
                 .thenReturn(Set.of(candidateId));
 
-        List<AvailablePropertyResponse> result = service
-                .fetchSimilarPropertiesForUser(sourceId, request, identity);
+        Page<AvailablePropertyResponse> result = service
+                .fetchSimilarPropertiesForUser(sourceId, request, 1L, 20L, identity);
 
-        assertThat(result.getFirst().isBookmarked()).isTrue();
-        assertThat(result.getFirst().distanceMeters()).isEqualTo(750L);
-        assertThat(result.getFirst().locationMatchLevel())
+        assertThat(result.getContent().getFirst().isBookmarked()).isTrue();
+        assertThat(result.getContent().getFirst().distanceMeters()).isEqualTo(750L);
+        assertThat(result.getContent().getFirst().locationMatchLevel())
                 .isEqualTo(LocationMatchLevel.NEARBY);
         verify(preferenceProfileLoader).load(userId);
         verify(preferenceScoreCalculator).calculate(candidate, profile);
+    }
+
+    @Test
+    void allSuggestionsArePagedFromStrongestToWeakest() {
+        UUID sourceId = UUID.randomUUID();
+        // Weakest first, so the order can only come from the ranking.
+        List<SimilarPropertyFeatures> candidates = IntStream.range(0, 12)
+                .mapToObj(index -> features(UUID.randomUUID()))
+                .toList();
+        List<UUID> strongestFirst = candidates.reversed().stream()
+                .map(SimilarPropertyFeatures::id)
+                .toList();
+        SimilarPropertyFeatures source = features(sourceId);
+        SimilarPropertyFeaturesProjection sourceProjection = projection(source);
+        List<SimilarPropertyFeaturesProjection> projections = candidates.stream()
+                .map(this::projection)
+                .toList();
+        when(listingRepository.findSimilaritySourceFeatures(
+                sourceId,
+                ListingStatus.PUBLISHED
+        )).thenReturn(Optional.of(sourceProjection));
+        when(similarPropertyRepository.findCandidateIds(sourceId))
+                .thenReturn(candidates.stream()
+                        .map(SimilarPropertyFeatures::id)
+                        .toList());
+        when(listingRepository.findSimilarityCandidateFeatures(any(), any()))
+                .thenReturn(projections);
+        for (int index = 0; index < candidates.size(); index++) {
+            when(similarityScoreCalculator.calculate(source, candidates.get(index)))
+                    .thenReturn((double) index);
+        }
+        when(locationScoreCalculator.calculate(any(), any()))
+                .thenReturn(new CurrentLocationScoreCalculator.Result(
+                        0,
+                        null,
+                        null
+                ));
+        when(listingRepository.findPropertyCardsByIdIn(any()))
+                .thenAnswer(invocation -> invocation
+                        .<List<UUID>>getArgument(0)
+                        .stream()
+                        .map(this::card)
+                        .toList());
+
+        Page<AvailablePropertyResponse> wholeList = service
+                .fetchSimilarProperties(sourceId, new SimilarPropertyRequest(), 1L, 20L);
+        Page<AvailablePropertyResponse> first = service
+                .fetchSimilarProperties(sourceId, new SimilarPropertyRequest(), 1L, 5L);
+        Page<AvailablePropertyResponse> last = service
+                .fetchSimilarProperties(sourceId, new SimilarPropertyRequest(), 3L, 5L);
+        Page<AvailablePropertyResponse> beyond = service
+                .fetchSimilarProperties(sourceId, new SimilarPropertyRequest(), 4L, 5L);
+
+        assertThat(wholeList)
+                .extracting(AvailablePropertyResponse::id)
+                .containsExactlyElementsOf(strongestFirst);
+        assertThat(first)
+                .extracting(AvailablePropertyResponse::id)
+                .containsExactlyElementsOf(strongestFirst.subList(0, 5));
+        assertThat(first.getTotalElements()).isEqualTo(12);
+        assertThat(first.getTotalPages()).isEqualTo(3);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(last)
+                .extracting(AvailablePropertyResponse::id)
+                .containsExactlyElementsOf(strongestFirst.subList(10, 12));
+        assertThat(last.hasNext()).isFalse();
+        assertThat(beyond).isEmpty();
+        assertThat(beyond.getTotalElements()).isEqualTo(12);
+        verify(listingRepository).findPropertyCardsByIdIn(
+                strongestFirst.subList(0, 5)
+        );
     }
 
     @Test
@@ -204,7 +277,7 @@ class SimilarPropertyServiceTests {
         )).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
-                service.fetchSimilarProperties(sourceId, request)
+                service.fetchSimilarProperties(sourceId, request, 1L, 20L)
         ).isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Property not found");
 

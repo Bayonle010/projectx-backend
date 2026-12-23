@@ -11,7 +11,6 @@ public final class SimilarPropertyRankingPolicy {
 
     // Bound database work before the more detailed Java scoring stage.
     public static final int CANDIDATES_PER_LOCATION_TIER = 200;
-    public static final int RESULT_LIMIT = 8;
 
     // Objective similarity weights; their maximum combined score is 100.
     public static final double SAME_PROPERTY_TYPE_SCORE = 25;

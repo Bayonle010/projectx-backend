@@ -16,10 +16,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/available-properties")
@@ -65,17 +65,19 @@ public class PublicPropertyController {
     @GetMapping("/{propertyId}/similar")
     public ResponseEntity<ApiResponse> fetchSimilarProperties(
             @PathVariable UUID propertyId,
-            @ModelAttribute SimilarPropertyRequest request
+            @ModelAttribute SimilarPropertyRequest request,
+            @RequestParam(defaultValue = "1") Long page,
+            @RequestParam(defaultValue = "20") Long pageSize
     ) {
-        List<AvailablePropertyResponse> response = similarPropertyService
-                .fetchSimilarProperties(propertyId, request);
+        Page<AvailablePropertyResponse> response = similarPropertyService
+                .fetchSimilarProperties(propertyId, request, page, pageSize);
 
         return ResponseEntity.ok(ResponseUtil.success(
                 0,
                 "Similar properties fetched",
                 "Similar published properties fetched successfully",
-                response,
-                null
+                response.getContent(),
+                PaginationAdapters.toMeta(response)
         ));
     }
 }
