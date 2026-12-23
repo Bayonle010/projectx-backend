@@ -1,5 +1,6 @@
 package com.project_x.savedproperty.service;
 
+import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.core.security.model.AuthenticationIdentity;
 import com.project_x.interaction.enums.InteractionType;
 import com.project_x.interaction.service.InteractionEventRecorder;
@@ -9,6 +10,7 @@ import com.project_x.listing.repository.ListingImageRepository;
 import com.project_x.listing.repository.ListingRepository;
 import com.project_x.savedproperty.dto.SavedPropertyCardProjection;
 import com.project_x.savedproperty.dto.SavedPropertyResponse;
+import com.project_x.savedproperty.entity.SavedProperty;
 import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import com.project_x.savedproperty.service.impl.SavedPropertyServiceImpl;
 import com.project_x.user.entity.User;
@@ -23,9 +25,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +69,37 @@ class SavedPropertyCardTests {
                 .containsExactly(bookmarkId, second.getSavedPropertyId());
         assertThat(page.getSort().getOrderFor("createdAt").isDescending()).isTrue();
         assertThat(page.getContent().getFirst().property().locationMatchLevel()).isNull();
+    }
+
+    @Test
+    void removingAnUnknownBookmarkIsNotFoundAndRecordsNothing() {
+        SavedPropertyRepository savedRepository = mock(SavedPropertyRepository.class);
+        UserService userService = mock(UserService.class);
+        InteractionEventRecorder recorder = mock(InteractionEventRecorder.class);
+        SavedPropertyServiceImpl service = new SavedPropertyServiceImpl(savedRepository,
+                mock(ListingRepository.class), mock(ListingImageRepository.class),
+                new AvailablePropertyResponseBuilder(), userService, recorder);
+        UUID userId = UUID.randomUUID();
+        UUID listingId = UUID.randomUUID();
+        AuthenticationIdentity identity = AuthenticationIdentity.builder().id(userId.toString()).build();
+        when(userService.fetchAuthenticatedUser(identity)).thenReturn(User.builder().id(userId).build());
+        SavedProperty bookmark = SavedProperty.builder().id(UUID.randomUUID()).build();
+        when(savedRepository.findByUser_IdAndListing_Id(userId, listingId))
+                .thenReturn(Optional.of(bookmark), Optional.empty());
+
+        service.remove(listingId, identity);
+        verify(savedRepository).delete(bookmark);
+        verify(recorder).record(userId, listingId, InteractionType.BOOKMARK_REMOVED);
+
+        UUID unknownId = UUID.randomUUID();
+        when(savedRepository.findByUser_IdAndListing_Id(userId, unknownId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.remove(unknownId, identity))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Bookmark not found");
+        assertThatThrownBy(() -> service.remove(listingId, identity))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(savedRepository).delete(any());
+        verify(recorder, never()).record(userId, unknownId, InteractionType.BOOKMARK_REMOVED);
     }
 
     private SavedPropertyCardProjection card(UUID listingId, UUID bookmarkId) {

@@ -4,6 +4,7 @@ import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import com.project_x.core.exception.BadRequestException;
 import com.project_x.core.exception.ConflictException;
+import com.project_x.core.exception.ResourceNotFoundException;
 import com.project_x.file.MediaKind;
 import com.project_x.file.MediaStatus;
 import com.project_x.file.entity.MediaAsset;
@@ -100,6 +101,17 @@ class MediaAssetServiceTests {
         assertEquals(first.mediaId(), retry.mediaId());
         assertEquals(first.publicId(), retry.publicId());
         verify(assets, times(1)).saveAndFlush(any(MediaAsset.class));
+    }
+
+    @Test
+    void deletingAFileTheUserDoesNotHaveIsNotFound() {
+        UUID owner = UUID.randomUUID();
+        when(assets.findByPublicIdAndOwnerId("missing", owner)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.deleteOwned(owner, "missing", "image"));
+
+        verify(assets, never()).delete(any());
     }
 
     @Test
