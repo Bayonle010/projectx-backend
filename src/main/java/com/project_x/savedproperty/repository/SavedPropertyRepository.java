@@ -11,7 +11,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface SavedPropertyRepository
@@ -35,6 +37,16 @@ public interface SavedPropertyRepository
     Optional<SavedProperty> findByUser_IdAndListing_Id(
             UUID userId,
             UUID listingId
+    );
+
+    boolean existsByUser_IdAndListing_Id(UUID userId, UUID listingId);
+
+    /** Which of the given listings the user has bookmarked. */
+    @Query("SELECT sp.listing.id FROM SavedProperty sp"
+            + " WHERE sp.user.id = :userId AND sp.listing.id IN :listingIds")
+    Set<UUID> findBookmarkedListingIds(
+            @Param("userId") UUID userId,
+            @Param("listingIds") Collection<UUID> listingIds
     );
 
     String CARD_SELECT = "SELECT sp.id AS savedPropertyId, sp.createdAt AS savedAt, "

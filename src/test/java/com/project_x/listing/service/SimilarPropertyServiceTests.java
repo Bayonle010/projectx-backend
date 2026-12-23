@@ -15,12 +15,14 @@ import com.project_x.listing.repository.ListingRepository;
 import com.project_x.listing.repository.SimilarPropertyRepository;
 import com.project_x.listing.service.impl.SimilarPropertyServiceImpl;
 import com.project_x.listing.validation.SimilarPropertyRequestValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,7 @@ class SimilarPropertyServiceTests {
     private PropertyPreferenceProfileLoader preferenceProfileLoader;
     private PropertyPreferenceScoreCalculator preferenceScoreCalculator;
     private CurrentLocationScoreCalculator locationScoreCalculator;
+    private SavedPropertyRepository savedPropertyRepository;
     private SimilarPropertyServiceImpl service;
 
     @BeforeEach
@@ -60,6 +63,7 @@ class SimilarPropertyServiceTests {
         locationScoreCalculator = mock(CurrentLocationScoreCalculator.class);
         when(preferenceProfileLoader.load(any()))
                 .thenReturn(PropertyPreferenceProfile.empty());
+        savedPropertyRepository = mock(SavedPropertyRepository.class);
         service = new SimilarPropertyServiceImpl(
                 similarPropertyRepository,
                 listingRepository,
@@ -70,7 +74,8 @@ class SimilarPropertyServiceTests {
                 similarityScoreCalculator,
                 preferenceProfileLoader,
                 preferenceScoreCalculator,
-                locationScoreCalculator
+                locationScoreCalculator,
+                savedPropertyRepository
         );
     }
 
@@ -122,6 +127,10 @@ class SimilarPropertyServiceTests {
         assertThat(result)
                 .extracting(AvailablePropertyResponse::id)
                 .containsExactly(firstId, secondId);
+        assertThat(result)
+                .extracting(AvailablePropertyResponse::isBookmarked)
+                .containsOnly(false);
+        verify(savedPropertyRepository, never()).findBookmarkedListingIds(any(), any());
         verify(similarPropertyRepository).findCandidateIds(sourceId);
     }
 
@@ -171,9 +180,13 @@ class SimilarPropertyServiceTests {
         when(imageRepository.findByListing_IdInAndPosition(any(), anyInt()))
                 .thenReturn(List.of());
 
+        when(savedPropertyRepository.findBookmarkedListingIds(userId, List.of(candidateId)))
+                .thenReturn(Set.of(candidateId));
+
         List<AvailablePropertyResponse> result = service
                 .fetchSimilarPropertiesForUser(sourceId, request, identity);
 
+        assertThat(result.getFirst().isBookmarked()).isTrue();
         assertThat(result.getFirst().distanceMeters()).isEqualTo(750L);
         assertThat(result.getFirst().locationMatchLevel())
                 .isEqualTo(LocationMatchLevel.NEARBY);

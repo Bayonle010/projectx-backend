@@ -30,6 +30,7 @@ public record AvailablePropertyResponse(
         Long distanceMeters,
         LocationMatchLevel locationMatchLevel,
         PublicPropertyOwnerResponse owner,
-        Instant createdAt
+        Instant createdAt,
+        boolean isBookmarked
 ) {
 }

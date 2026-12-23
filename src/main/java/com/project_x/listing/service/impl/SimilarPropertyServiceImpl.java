@@ -22,6 +22,7 @@ import com.project_x.listing.service.PropertySimilarityScoreCalculator;
 import com.project_x.listing.service.SimilarPropertyService;
 import com.project_x.listing.config.SimilarPropertyRankingPolicy;
 import com.project_x.listing.validation.SimilarPropertyRequestValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -56,6 +57,7 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
     private final PropertyPreferenceProfileLoader preferenceProfileLoader;
     private final PropertyPreferenceScoreCalculator preferenceScoreCalculator;
     private final CurrentLocationScoreCalculator locationScoreCalculator;
+    private final SavedPropertyRepository savedPropertyRepository;
 
     @Override
     public List<AvailablePropertyResponse> fetchSimilarProperties(
@@ -139,7 +141,7 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                 .limit(SimilarPropertyRankingPolicy.RESULT_LIMIT)
                 .toList();
 
-        return buildResponses(rankedCandidates);
+        return buildResponses(rankedCandidates, userId);
     }
 
     private RankedCandidate rank(
@@ -216,7 +218,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
     }
 
     private List<AvailablePropertyResponse> buildResponses(
-            List<RankedCandidate> rankedCandidates
+            List<RankedCandidate> rankedCandidates,
+            UUID userId
     ) {
         if (rankedCandidates.isEmpty()) {
             return List.of();
@@ -231,6 +234,10 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                 .stream()
                 .collect(Collectors.toMap(PropertyCardProjection::getId, listing -> listing));
         Map<UUID, String> coverImageUrls = fetchCoverImageUrls(rankedIds);
+        // Guests have no bookmarks.
+        Set<UUID> bookmarkedIds = userId == null
+                ? Set.of()
+                : savedPropertyRepository.findBookmarkedListingIds(userId, rankedIds);
 
         return rankedCandidates.stream()
                 .filter(candidate -> listingsById.containsKey(
@@ -244,7 +251,8 @@ public class SimilarPropertyServiceImpl implements SimilarPropertyService {
                             listing,
                             coverImageUrls.get(listing.getId()),
                             candidate.location().distanceMeters(),
-                            candidate.location().matchLevel()
+                            candidate.location().matchLevel(),
+                            bookmarkedIds.contains(listing.getId())
                     );
                 })
                 .toList();

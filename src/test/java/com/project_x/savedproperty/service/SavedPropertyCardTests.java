@@ -58,6 +58,7 @@ class SavedPropertyCardTests {
         verify(recorder).record(userId, listingId, InteractionType.BOOKMARKED);
         assertThat(saved.savedPropertyId()).isEqualTo(bookmarkId);
         assertThat(saved.property().id()).isEqualTo(listingId);
+        assertThat(saved.property().isBookmarked()).isTrue();
         assertThat(saved.savedAt()).isEqualTo(first.getSavedAt());
         var page = service.fetch(1L, 20L, identity);
         assertThat(page.getContent()).extracting(SavedPropertyResponse::savedPropertyId)

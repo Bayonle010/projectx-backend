@@ -12,6 +12,7 @@ import com.project_x.listing.repository.PersonalizedPropertyRepository;
 import com.project_x.listing.repository.PropertySearchHit;
 import com.project_x.listing.service.impl.PersonalizedPropertyServiceImpl;
 import com.project_x.listing.validation.PropertySearchFilterValidator;
+import com.project_x.savedproperty.repository.SavedPropertyRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +39,7 @@ class PersonalizedPropertyServiceTests {
     private ListingImageRepository imageRepository;
     private PropertySearchFilterValidator filterValidator;
     private NearbyLocationContextResolver locationContextResolver;
+    private SavedPropertyRepository savedPropertyRepository;
     private PersonalizedPropertyServiceImpl service;
 
     @BeforeEach
@@ -46,13 +49,15 @@ class PersonalizedPropertyServiceTests {
         imageRepository = mock(ListingImageRepository.class);
         filterValidator = mock(PropertySearchFilterValidator.class);
         locationContextResolver = mock(NearbyLocationContextResolver.class);
+        savedPropertyRepository = mock(SavedPropertyRepository.class);
         service = new PersonalizedPropertyServiceImpl(
                 personalizedRepository,
                 listingRepository,
                 imageRepository,
                 new AvailablePropertyResponseBuilder(),
                 filterValidator,
-                locationContextResolver
+                locationContextResolver,
+                savedPropertyRepository
         );
     }
 
@@ -96,12 +101,18 @@ class PersonalizedPropertyServiceTests {
         when(imageRepository.findByListing_IdInAndPosition(any(), anyInt()))
                 .thenReturn(List.of());
 
+        when(savedPropertyRepository.findBookmarkedListingIds(userId, List.of(firstListingId, secondListingId)))
+                .thenReturn(Set.of(secondListingId));
+
         Page<AvailablePropertyResponse> result =
                 service.fetchRecommendedProperties(filter, identity);
 
         assertThat(result.getContent())
                 .extracting(AvailablePropertyResponse::id)
                 .containsExactly(firstListingId, secondListingId);
+        assertThat(result.getContent())
+                .extracting(AvailablePropertyResponse::isBookmarked)
+                .containsExactly(false, true);
         assertThat(result.getContent().getFirst().distanceMeters())
                 .isEqualTo(450L);
         assertThat(result.getContent().getFirst().locationMatchLevel())

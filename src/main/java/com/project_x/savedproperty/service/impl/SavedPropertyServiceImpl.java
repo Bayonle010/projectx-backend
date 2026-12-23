@@ -122,7 +122,7 @@ public class SavedPropertyServiceImpl implements SavedPropertyService {
                 .savedAt(savedProperty.getSavedAt())
                 .property(responseBuilder.toResponse(
                         savedProperty,
-                        coverImageUrl, null, null
+                        coverImageUrl, null, null, true
                 ))
                 .build();
     }
